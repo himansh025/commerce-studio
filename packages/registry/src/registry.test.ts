@@ -147,7 +147,7 @@ test("accepts portrait image ratios and rejects unsafe focal positions", () => {
   block.responsive = { desktop: { ratio: "16:9", focalX: 100 } };
   assert.equal(validateDocument(doc, registry).ok, true);
   block.responsive.desktop!.focalX = 101;
-  assert.ok(errors(doc).some((issue) => issue.code === "setting"));
+  assert.ok(errors(doc).some((issue) => issue.path.endsWith("/responsive/desktop/focalX")));
 });
 
 test("moves whole subtrees before, after and inside without mutating the source", () => {
