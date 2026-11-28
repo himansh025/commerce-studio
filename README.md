@@ -60,3 +60,7 @@ In **Account**, re-enter your password to generate a one-time recovery code. Sto
 ### Share a layout across pages
 
 In **Edit page details**, name a shared template from the current saved draft. Select that template when creating another page. Saving layout edits from a linked page updates all linked page drafts atomically, while each page keeps its own title and slug. Publishing switches all reviewed drafts together. Detach a page to keep its current layout as an independent draft.
+
+### Responsive image controls
+
+Select an Image block to edit its fit, aspect ratio and horizontal/vertical focal position at the active preview breakpoint. Original proportions ignore the requested ratio. Cover crops; contain preserves the entire image. Existing documents default to a centered focal point. Focal settings use integer percentages (0–100) at the instance level; asset-level normalized coordinates remain future work. Smart currently uses a conservative contain fallback, not subject detection or background matching. Image upload and asset processing are still pending. Tests cover the new schema and shared rendering output; browser verification is required before release.
