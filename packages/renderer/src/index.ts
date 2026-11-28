@@ -70,7 +70,16 @@ function safeLink(value: unknown): string | undefined {
   }
 }
 
-type Options = { selected?: string; editor?: boolean; title?: string; now?: number };
+export type CommerceProduct = { id:string; title:string; description:string; url:string; image?:string; alt?:string; currency:string; variants: {id:string; title:string; price:number; compareAt?:number; available:boolean; sku?:string}[]; vendor?:string; rating?:number; ratingCount?:number };
+export type CommerceCollection = {id:string;title:string;description:string;url:string;image?:string;alt?:string;productIds:string[]};
+export type CommerceCatalog = {products:CommerceProduct[];collections:CommerceCollection[]};
+export const fixtureCatalog: CommerceCatalog = {
+ products:[{id:"fixture:pack",title:"Sample daypack",description:"Illustrative catalog data for editor preview.",url:"https://example.com/products/daypack",image:sampleImage,alt:"Mountain landscape",currency:"USD",variants:[{id:"fixture:pack-standard",title:"Standard",price:7900,compareAt:9900,available:true,sku:"DEMO-01"},{id:"fixture:pack-large",title:"Large",price:9900,available:false}],vendor:"Sample brand"},{id:"fixture:travel",title:"Sample travel bag",description:"Illustrative catalog data.",url:"https://example.com/products/travel",currency:"USD",variants:[{id:"fixture:travel-standard",title:"Standard",price:12900,available:true}]}],
+ collections:[{id:"fixture:outdoor",title:"Sample outdoor collection",description:"Illustrative collection",url:"https://example.com/collections/outdoor",image:sampleImage,alt:"Mountain landscape",productIds:["fixture:pack","fixture:travel"]}]
+};
+type Options = { selected?: string; editor?: boolean; title?: string; now?: number; catalog?: CommerceCatalog; product?: CommerceProduct; collection?:CommerceCollection };
+function money(amount:number,currency:string){try{const format=new Intl.NumberFormat("en",{style:"currency",currency});return format.format(amount/10**(format.resolvedOptions().maximumFractionDigits??2));}catch{return "";}}
+function mediaUrl(value:unknown){const url=safeLink(value);return url?.startsWith("https:")?url:undefined;}
 const viewportScopes = ["mobile", "tablet", "desktop"] as const;
 
 function menuLinks(value: unknown, editor?: boolean): string {
@@ -304,6 +313,76 @@ function renderNode(node: Node, options: Options): string {
       const id = "tip-" + escape(node.id);
       return `<span class="help-tip" ${attributes}><button type="button" aria-describedby="${id}">${escape(settings.label)}</button><span class="tip-text" id="${id}" role="tooltip">${escape(settings.text)}</span></span>`;
     }
+    case "product-grid":
+    case "product-carousel":
+    case "featured-product":
+    case "collection-grid":
+    case "collection-carousel":
+    case "collection-banner": {
+      const catalog=options.catalog ?? (options.editor?fixtureCatalog:undefined);
+      if(!catalog)return "";
+      const featured=node.type==="featured-product";
+      const isProduct=node.type.startsWith("product-")||featured;
+      const source=catalog.collections.find(c=>c.id===settings.source)??(options.editor?catalog.collections[0]:undefined);
+      const product= catalog.products.find(p=>p.id===settings.product)??options.product??(options.editor?catalog.products[0]:undefined);
+      const collection=catalog.collections.find(c=>c.id===settings.collection)??options.collection??(options.editor?catalog.collections[0]:undefined);
+      const ids=Array.isArray(settings.collections)?settings.collections:[];
+      const products=featured?(product?[product]:[]):(source?.productIds??[]).slice(0,Number(settings.limit??8)).map(id=>catalog.products.find(p=>p.id===id)).filter((p):p is CommerceProduct=>!!p);
+      const collections=node.type==="collection-banner"?(collection?[collection]:[]):(ids.length?ids.map(id=>catalog.collections.find(c=>c.id===id)).filter((c):c is CommerceCollection=>!!c):options.editor?catalog.collections:[]);
+      const card=node.slots[featured?"details":"card"]??[];
+      const carousel=node.type.endsWith("carousel");
+      const items=isProduct?products.map(p=>`<article class="commerce-card">${card.map(child=>renderNode(child,{...options,product:p,collection:undefined})).join("")}</article>`):collections.map(c=>`<article class="commerce-card">${card.map(child=>renderNode(child,{...options,collection:c,product:undefined})).join("")}</article>`);
+      return items.length||options.editor?`<section class="catalog-section commerce-list ${carousel?"commerce-carousel":""} ${featured?"featured-product":""}" ${attributes}>${options.editor?"<small>Fixture catalog preview · purchase disabled</small>":""}<div class="commerce-cards">${items.join("")||"<p>Select a catalog source</p>"}</div></section>`:"";
+    }
+    case "product-image":
+    case "collection-image": {
+      const item=node.type==="product-image"?options.product:options.collection;
+      const src=mediaUrl(item?.image);
+      return src?`<img class="image commerce-image" ${attributes} src="${escape(src)}" alt="${escape(item?.alt??item?.title)}">`:"";
+    }
+    case "product-title":
+    case "collection-title": {
+      const item=node.type==="product-title"?options.product:options.collection;
+      if(!item)return "";
+      const level=typeof settings.level==="number"&&Number.isInteger(settings.level)&&settings.level>=1&&settings.level<=6?settings.level:2;
+      const url=safeLink(item.url);
+      const link=node.type==="product-title"?settings.linkToProduct:settings.linkToCollection;
+      return `<h${level} ${attributes}>${url&&link&&!options.editor?`<a href="${escape(url)}">${escape(item.title)}</a>`:escape(item.title)}</h${level}>`;
+    }
+    case "product-description":
+    case "collection-description": {
+      const item=node.type==="product-description"?options.product:options.collection;
+      const value=item?.description??"";
+      const length=Number(settings.truncate??0);
+      return value?`<p ${attributes}>${escape(length>0?Array.from(value).slice(0,length).join(""):value)}</p>`:"";
+    }
+    case "collection-link": {
+      const url=safeLink(options.collection?.url);
+      return url?`<a class="cta secondary" ${attributes}${options.editor?"":` href="${escape(url)}"`}>${escape(settings.label)}</a>`:"";
+    }
+    case "product-price":
+    case "product-rating":
+    case "product-sku":
+    case "stock-status":
+    case "vendor":
+    case "discount":
+    case "variant-picker":
+    case "quantity":
+    case "add-to-cart": {
+      const p=options.product;
+      if(!p)return "";
+      const v=p.variants.find(v=>v.available)??p.variants[0];
+      if(node.type==="product-rating")return typeof p.rating==="number"?`<span ${attributes}>${escape(p.rating)} / 5${settings.showCount&&p.ratingCount!==undefined?` (${escape(p.ratingCount)})`:""}</span>`:"";
+      if(node.type==="vendor")return p.vendor?`<span ${attributes}>${escape(settings.prefix)}${escape(p.vendor)}</span>`:"";
+      if(!v)return "";
+      if(node.type==="product-price")return `<p class="commerce-price" ${attributes}>${escape(money(v.price,p.currency))}${settings.showCompareAt&&v.compareAt!==undefined&&v.compareAt>v.price?` <del>${escape(money(v.compareAt,p.currency))}</del>`:""}</p>`;
+      if(node.type==="product-sku")return v.sku?`<span ${attributes}>${escape(settings.prefix)}${escape(v.sku)}</span>`:"";
+      if(node.type==="stock-status")return `<span ${attributes}>${escape(v.available?settings.availableText:settings.unavailableText)}</span>`;
+      if(node.type==="discount")return v.compareAt!==undefined&&v.compareAt>v.price?`<span ${attributes}>${escape(settings.mode==="amount"?money(v.compareAt-v.price,p.currency):Math.round((v.compareAt-v.price)/v.compareAt*100)+"%")} off</span>`:"";
+      if(node.type==="variant-picker")return `<div ${attributes}><strong>Variants</strong><ul>${p.variants.filter(v=>settings.showUnavailable||v.available).map(v=>`<li>${escape(v.title)}${v.available?"":" — sold out"}</li>`).join("")}</ul><small>Variant selection requires an active commerce provider.</small></div>`;
+      if(node.type==="quantity")return options.editor?`<label ${attributes}>Quantity <input type="number" min="${Number(settings.minimum??1)}" max="${Number(settings.maximum??10)}" disabled value="1"></label>`:"";
+      return `<button class="cta primary" ${attributes} disabled type="button">${escape(settings.label)} — unavailable</button>`;
+    }
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -430,6 +509,7 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 @media(max-width:1023px){.desktop-nav{display:none}.mobile-nav{display:block}}
 .tab-set{display:flex;flex-wrap:wrap;gap:8px;min-width:0;width:100%}.tab-radio{position:absolute;opacity:0;width:1px;height:1px}.tab-label{order:0;padding:12px;cursor:pointer;border-bottom:2px solid transparent}.tab-radio:focus-visible+.tab-label{outline:2px solid currentColor}.tab-radio:checked+.tab-label{border-color:currentColor;font-weight:700}.tab-content{display:none;order:1;width:100%;min-width:0;padding:16px 0}.tab-radio:checked+.tab-label+.tab-content{display:block}.tab-panel{display:grid;gap:12px;min-width:0}.tab-edit{display:grid}.tab-edit .tab-panel{padding:12px;border:1px solid #d3d5cd}
 .countdown{display:grid;gap:12px;text-align:center}.countdown-values{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}.countdown-values span{display:grid;min-width:64px;gap:4px}.countdown-values strong{font-size:clamp(22px,4vw,40px);font-variant-numeric:tabular-nums}.countdown-values small{font-size:12px}.popup-edit{padding:16px;border:1px solid #d3d5cd;display:grid;gap:12px}dialog{width:min(90vw,600px);max-height:85vh;overflow:auto;padding:24px;border:0;border-radius:12px}dialog::backdrop{background:#0008}dialog form{display:flex;justify-content:flex-end}dialog button,.help-tip button{min-height:44px;min-width:44px;cursor:pointer}dialog h2{margin-bottom:16px}.help-tip{position:relative;display:inline-flex;max-width:100%;flex-wrap:wrap}.tip-text{display:none;max-width:240px;background:#213026;color:white;padding:8px 12px;border-radius:5px;overflow-wrap:anywhere}.help-tip:hover .tip-text,.help-tip:focus-within .tip-text{display:block}.help-tip[data-dismissed] .tip-text{display:none}
+.commerce-cards{display:grid;grid-template-columns:repeat(var(--grid-count),minmax(0,1fr));gap:16px}.commerce-card{min-width:0;display:grid;align-content:start;gap:12px;overflow-wrap:anywhere}.commerce-carousel .commerce-cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.commerce-carousel .commerce-card{flex:0 0 min(80vw,300px);scroll-snap-align:start}.featured-product .commerce-cards{grid-template-columns:1fr}.commerce-price{font-weight:700}.commerce-price del{font-weight:400;opacity:.7}.commerce-card button:disabled{opacity:.6;cursor:not-allowed}@media(max-width:639px){.commerce-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.featured-product .commerce-cards{grid-template-columns:1fr}}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}

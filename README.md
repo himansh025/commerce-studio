@@ -92,3 +92,7 @@ Tabs and Tab panel are independently editable nested blocks. The Tabs and Collap
 ### Interactive catalog
 
 Countdown, Popup and Tooltip blocks and three new presets are implemented. Countdown uses an ISO UTC deadline with server-rendered initial values and a small trusted storefront runtime. Popup uses native modal dialogs with nested content; tooltip uses focus/hover and Escape dismissal. No merchant-authored JavaScript is evaluated. Edit mode remains script-free; sandboxed preview currently shows static countdown values and cannot open modal dialogs. Production browser testing and script policy review are required. Forms, media ingestion and commerce adapter components remain pending.
+
+### Commerce catalog (fixture-backed)
+
+Six commerce section definitions and sixteen scoped block definitions support deterministic editor fixture previews. The shared renderer accepts an explicit catalog and omits public commerce sections when no catalog is configured. Purchases are disabled; variant picker currently shows availability without changing selection, and real provider reads, source selection, variant synchronization, cart mutations, checkout, provider sorts, complete settings coverage and browser tests remain pending. Fixture records are never published implicitly. This is a catalog increment, not production commerce integration.

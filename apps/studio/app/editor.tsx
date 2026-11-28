@@ -7,6 +7,7 @@ import {
   instantiatePreset,
   moveNode,
   registry,
+  commerceDefaults,
   sectionPresets,
   parseRichText,
   formatRichText,
@@ -58,6 +59,28 @@ const names: Record<string, string> = {
   footer: "Footer",
   tabs: "Tabs",
   "tab-panel": "Tab panel",
+  "product-image": "Product image",
+  "product-title": "Product title",
+  "product-price": "Product price",
+  "product-description": "Product description",
+  "product-rating": "Product rating",
+  "product-sku": "Product sku",
+  "stock-status": "Stock status",
+  "vendor": "Vendor",
+  "discount": "Discount",
+  "variant-picker": "Variant picker",
+  "quantity": "Quantity",
+  "add-to-cart": "Add to cart",
+  "collection-image": "Collection image",
+  "collection-title": "Collection title",
+  "collection-description": "Collection description",
+  "collection-link": "Collection link",
+  "product-grid": "Product grid",
+  "product-carousel": "Product carousel",
+  "featured-product": "Featured product",
+  "collection-grid": "Collection grid",
+  "collection-carousel": "Collection carousel",
+  "collection-banner": "Collection banner",
   countdown: "Countdown",
   popup: "Popup",
   tooltip: "Tooltip",
@@ -134,7 +157,7 @@ function block(type: string): Node {
     type,
     schemaVersion: 1,
     enabled: true,
-    settings: defaults[type] ?? {},
+    settings: structuredClone(defaults[type] ?? commerceDefaults[type] ?? {}),
     responsive:
       type === "row"
         ? { mobile: { flow: "column" }, tablet: { flow: "row" } }
@@ -819,6 +842,15 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {node.type === "tab-panel" && textField("title", "Tab title")}
+                {["product-grid","product-carousel","featured-product","collection-grid","collection-carousel","collection-banner"].includes(node.type) && (
+                  <p>Fixture catalog preview. Live catalog source selection requires a connected commerce provider.</p>
+                )}
+                {["product-title","collection-title"].includes(node.type) && (
+                  <label>Heading level<select value={Number(node.settings.level??2)} onChange={event=>update("level",Number(event.target.value))}>{[1,2,3,4,5,6].map(level=><option key={level} value={level}>{level}</option>)}</select></label>
+                )}
+                {node.type==="product-price" && <label><input type="checkbox" checked={Boolean(node.settings.showCompareAt)} onChange={event=>update("showCompareAt",event.target.checked)} /> Show comparison price</label>}
+                {["collection-link","add-to-cart"].includes(node.type) && textField("label","Label")}
+                {["product-description","collection-description"].includes(node.type) && <label>Maximum characters (0 = full)<input type="number" min="0" max="500" value={Number(node.settings.truncate??0)} onChange={event=>update("truncate",Number(event.target.value))}/></label>}
                 {node.type === "countdown" && (
                   <>
                     <label>End date and time (UTC)

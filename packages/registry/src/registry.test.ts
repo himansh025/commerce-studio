@@ -248,3 +248,5 @@ test("interactive presets validate and reject invalid countdown dates", () => {
  doc.regions.body[0]!.slots.body![1]!.settings.endsAt="not-a-date";
  assert.equal(validateDocument(doc,registry).ok,false);
 });
+
+test("commerce presets validate and scope product parts to contextual slots",()=>{for(const id of ["product-grid","product-carousel","featured-product","collection-grid","collection-carousel","collection-banner","bestsellers","new-arrivals","featured-collection"])assert.ok(validateDocument(fixture(instantiatePreset(id,1)),registry).ok,id);const doc=fixture(instantiatePreset("product-grid",1));doc.regions.body[0]!.slots.card!.push({...doc.regions.body[0]!.slots.card![0]!,id:crypto.randomUUID(),type:"add-to-cart",settings:{label:"Buy",quantity:1}});assert.equal(validateDocument(doc,registry).ok,false);});

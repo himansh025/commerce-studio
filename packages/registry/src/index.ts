@@ -132,6 +132,27 @@ const containerDefinition = {
   slots: { children: { accepts: content, min: 0, max: 50 } },
 } satisfies Definition;
 
+const resourceId = z.string().regex(/^[a-z][a-z0-9-]*:[a-zA-Z0-9_-]+$/).max(250).nullable();
+const productCardParts = ["product-image","product-title","product-price","product-description","product-rating","product-sku","stock-status","vendor","discount"];
+const commerceSettings: Record<string, Record<string,z.ZodType>> = {
+  "product-image": {ratio: z.enum(["auto","1:1","4:3"]), fit: z.enum(["cover","contain"])},
+  "product-title": {level: z.number().int().min(1).max(6), linkToProduct: z.boolean()},
+  "product-price": {showCompareAt: z.boolean()},
+  "product-description": {truncate: z.number().int().min(0).max(500)},
+  "product-rating": {showCount: z.boolean()},
+  "product-sku": {prefix: z.string().max(250)},
+  "stock-status": {availableText: z.string().max(250), unavailableText: z.string().max(250)},
+  "vendor": {prefix: z.string().max(250)},
+  "discount": {mode: z.enum(["percent","amount"])},
+  "variant-picker": {display: z.enum(["buttons","select"]), showUnavailable: z.boolean()},
+  "quantity": {minimum: z.number().int().min(1).max(99), maximum: z.number().int().min(1).max(99), step: z.number().int().min(1).max(99)},
+  "add-to-cart": {label: z.string().max(250), quantity: z.number().int().min(1).max(99)},
+  "collection-image": {ratio: z.enum(["auto","1:1","4:3"]), fit: z.enum(["cover","contain"])},
+  "collection-title": {level: z.number().int().min(1).max(6), linkToCollection: z.boolean()},
+  "collection-description": {truncate: z.number().int().min(0).max(500)},
+  "collection-link": {label: z.string().max(250)},
+};
+export const commerceDefaults: Record<string, Node["settings"]> = {"product-image":{"ratio":"1:1","fit":"contain"},"product-title":{"level":2,"linkToProduct":true},"product-price":{"showCompareAt":true},"product-description":{"truncate":0},"product-rating":{"showCount":true},"product-sku":{"prefix":"SKU: "},"stock-status":{"availableText":"In stock","unavailableText":"Sold out"},"vendor":{"prefix":""},"discount":{"mode":"percent"},"variant-picker":{"display":"select","showUnavailable":true},"quantity":{"minimum":1,"maximum":10,"step":1},"add-to-cart":{"label":"Add to cart","quantity":1},"collection-image":{"ratio":"4:3","fit":"cover"},"collection-title":{"level":2,"linkToCollection":true},"collection-description":{"truncate":0},"collection-link":{"label":"View collection"}};
 export const registry: Registry = new Map<string, Definition>([
   [
     "hero",
@@ -307,6 +328,14 @@ export const registry: Registry = new Map<string, Definition>([
     kind: "block", version: 1,
     settings: { label: z.string().max(250), text: z.string().max(160) },
   }],
+  ...(["product-image","product-title","product-price","product-description","product-rating","product-sku","stock-status","vendor","discount","variant-picker","quantity","add-to-cart"].map(type => [type, {kind:"block",version:1,settings: commerceSettings[type]!}] as [string, Definition])),
+  ...(["collection-image","collection-title","collection-description","collection-link"].map(type => [type, {kind:"block",version:1,settings: commerceSettings[type]!}] as [string, Definition])),
+  ["product-grid", {kind:"section",version:1,regions:["body"],settings:{source: resourceId, limit:z.number().int().min(1).max(24),columns:z.number().int().min(1).max(4),sort:z.enum(["manual","created","sales"])},responsive:["columns"],slots:{card:{accepts:productCardParts,min:1,max:12}}}],
+  ["product-carousel", {kind:"section",version:1,regions:["body"],settings:{source: resourceId,limit:z.number().int().min(1).max(24),visible:z.number().int().min(1).max(4)},responsive:["visible"],slots:{card:{accepts:productCardParts,min:1,max:12}}}],
+  ["featured-product", {kind:"section",version:1,regions:["body"],settings:{product:resourceId,mediaSide:z.enum(["start","end"])},slots:{details:{accepts:["product-image","product-title","product-price","product-description","product-rating","product-sku","stock-status","vendor","discount","variant-picker","quantity","add-to-cart"],min:1,max:16}}}],
+  ["collection-grid", {kind:"section",version:1,regions:["body"],settings:{collections:z.array(resourceId.unwrap()).max(24),columns:z.number().int().min(1).max(4)},responsive:["columns"],slots:{card:{accepts:["collection-image","collection-title","collection-description","collection-link"],min:1,max:4}}}],
+  ["collection-carousel", {kind:"section",version:1,regions:["body"],settings:{collections:z.array(resourceId.unwrap()).max(24),visible:z.number().int().min(1).max(4)},responsive:["visible"],slots:{card:{accepts:["collection-image","collection-title","collection-description","collection-link"],min:1,max:4}}}],
+  ["collection-banner", {kind:"section",version:1,regions:["body"],settings:{collection:resourceId},slots:{card:{accepts:["collection-image","collection-title","collection-description","collection-link"],min:1,max:4}}}],
   ["group", containerDefinition],
   ["row", containerDefinition],
   ["column", containerDefinition],
@@ -537,7 +566,17 @@ const slide = (heading: string, copy: string) => blueprint("group", { flow: "col
 const headerPreset = () => blueprint("header", { brand: "Your store", logo: null, sticky: false, links: [] }, { extras: [] });
 const footerPreset = (extras: Blueprint[] = []) => blueprint("footer", { brand: "Your store", copyright: "", links: [], legalLinks: [] }, { extras });
 const tabPanel = (title: string) => blueprint("tab-panel", {title}, {body: [copyBlock("Add your content here.")]});
+const commerceBlock = (type:string) => blueprint(type, commerceDefaults[type]!);
+const productCard = () => ["product-image","product-title","product-price"].map(commerceBlock);
+const collectionCard = () => ["collection-image","collection-title","collection-description","collection-link"].map(commerceBlock);
+const productGrid = (id:string,sort="manual",limit=8) => ({id,version:1,root:blueprint("product-grid",{source:null,limit,columns:3,sort},{card:productCard()})});
 const presets = [
+  productGrid("product-grid"), productGrid("bestsellers","sales"), productGrid("new-arrivals","created"), productGrid("featured-collection","manual",4),
+  {id:"product-carousel",version:1,root:blueprint("product-carousel",{source:null,limit:8,visible:3},{card:productCard()})},
+  {id:"featured-product",version:1,root:blueprint("featured-product",{product:null,mediaSide:"start"},{details:["product-image","product-title","product-price","product-description","stock-status","variant-picker","quantity","add-to-cart"].map(commerceBlock)})},
+  {id:"collection-grid",version:1,root:blueprint("collection-grid",{collections:[],columns:3},{card:collectionCard()})},
+  {id:"collection-carousel",version:1,root:blueprint("collection-carousel",{collections:[],visible:3},{card:collectionCard()})},
+  {id:"collection-banner",version:1,root:blueprint("collection-banner",{collection:null},{card:collectionCard()})},
   layoutPreset("countdown", [titleBlock("Limited-time offer"), blueprint("countdown", {endsAt: null, finishedText: "Offer ended"}), actionBlock("Explore")]),
   layoutPreset("popup-content", [blueprint("popup", {label: "More information"}, {panel: [copyBlock("Add your information here.")]})]),
   layoutPreset("tooltip-content", [titleBlock("Helpful information"), blueprint("tooltip", {label: "More info", text: "Add helpful information here."})]),
