@@ -80,3 +80,7 @@ The section picker reads public preset metadata from the registry and both picke
 ### Rich content and motion
 
 Rich text uses an allowlisted, 64 KiB JSON AST with paragraph, heading, list, link, strong and emphasis rendering. The inspector edits a limited Markdown-like notation; unsupported markup remains literal text. Marquee supports up to eight messages, a rate control, pause and reduced-motion fallback. Slideshow uses native scroll snapping and previous/next fragment links, with an optional wrap mode. It does not yet implement timed autoplay or the complete pointer/keyboard carousel specification. No executable merchant HTML or JavaScript is introduced. The searchable picker includes four more presets: Slideshow, Rich text, Scrolling marquee and Editorial content.
+
+### Global header and footer sections
+
+The section picker targets Header, Body or Footer according to the registry. Header and Footer are singleton types. Edit store name, sticky header behavior, authored navigation links and footer legal links/copyright, and add nested extras. Mobile navigation is a native disclosure; desktop navigation uses native links. Existing documents without authored global sections retain the sample shell. Navigation, Footer links, Social links and Copyright are additional presets, not distinct component types. Menu-resource selection, internal page ID resolution, real logo uploads, cart integration and the full mobile drawer focus/escape behavior remain pending.
