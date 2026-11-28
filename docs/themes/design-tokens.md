@@ -1,3 +1,3 @@
-# Design tokens
+# Theme tokens
 
-Separate editor UI tokens from storefront tokens. Store semantic names (surface, text, accent, border, spacing, radius, font) mapped to validated values. CSS variables resolve at theme/section boundaries. Avoid hardcoded colors in reusable renderer. Version token names and migrate deprecated keys; support dark color schemes and contrast checks.
+Defaults are base scheme surface #ffffff, text #182230, muted #475467, border #d0d5dd and accent #185adb. Inverse swaps base surface/text; accent uses a contrast-checked foreground. Body and heading use approved system sans stacks by default. Text scale 12/14/16/20/24/32/48 px; spacing 0/4/8/12/16/24/32/48/64 px; radius 0/4/8/16/999 px; max content 1200 px (640–1600); gutters 16/24/32 px. Button variants choose registered scheme, padding and radius. Validate token types and prevent reference cycles. Compile to deterministic CSS custom properties and test SSR/preview consistency. Editor application colors remain separately defined.

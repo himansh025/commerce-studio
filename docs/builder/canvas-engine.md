@@ -1,3 +1,7 @@
-# Canvas engine
+# Live canvas
 
-Render shared storefront in isolated iframe with controlled preview viewport. Exchange typed ready, select, geometry, scroll and patch messages; validate origin/source and session nonce. Keep editor overlays outside production markup. Batch geometry on animation frames and refresh after layout changes. Show loading/error states and preserve selection by ID. No arbitrary merchant JS in editor origin.
+Render an iframe on a dedicated preview origin. Mint a short-lived session bound to tenant/site, user, document and nonce. Editor and frame verify WindowProxy and exact origin, validate versioned Zod envelopes and require matching session/nonce and monotonic sequence. Reject unknown message types, excessive payloads and mismatched revisions. Use exact targetOrigin. Deny top navigation, popups and form submissions in edit mode via sandbox and runtime policy; permit only scripts and the frame's own origin as required by the bridge. Restrict frame-ancestors to configured editor origin and use no public caching.
+
+Editor→frame messages: INIT with draft snapshot and viewport, PATCH with base revision and operations, SELECT with node ID, MODE with edit/preview and REVEAL. Frame→editor: READY, ACK, RESYNC_REQUIRED, SELECT_REQUEST with ID, TARGETS with rectangles/slot boundaries and INTERACTION_ERROR with safe code. Full snapshot resync follows a patch gap. Frame requests never mutate state except through editor command validation. Cursor coordinates translate using frame offset and zoom; reject stale geometry after viewport, scroll or document change.
+
+Use desktop 1440, tablet 768 and mobile 390 CSS px with optional width entry 320–1920. Fit-to-panel changes presentation scale only. Resolve hover/selection via stable preview-only DOM node IDs and overlay positioned independently. Recalculate after image loads and resize observer callbacks. See [drag and drop](drag-and-drop.md).

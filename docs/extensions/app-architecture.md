@@ -1,3 +1,3 @@
-# App architecture
+# Apps
 
-Later scope. Manifest declares ID/version, capabilities, permissions, configuration schema, supported slots and render mode. Install with explicit tenant consent; revoke access on uninstall. Separate app origin and sandbox untrusted UI; validate messages, enforce least privilege and rate limits. No arbitrary server-side code execution by merchant. Review third-party data handling.
+Owner reviews extension identity, manifest version, required scopes and consent before install. Installation records grants and has pending/active/revoked states. Settings UI uses validated fields or a separately isolated app origin. Offer remove and show affected drafts/releases; revoke access immediately, log action and render safe public fallback for retained releases. App identity has minimal tenant scopes; grants never imply editor session access. First-party extensions precede third-party listing; certification and billing are open.

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 650" role="img" aria-labelledby="title desc">
+<title id="title">Commerce Studio desktop editor layout</title>
+<desc id="desc">Toolbar on top, tools and section layers at left, preview in the middle and inspector at right.</desc>
+<rect width="1120" height="650" fill="#f6f7fb"/>
+<path fill="#fff" d="M0 0h1120v56H0zM0 56h277v594H0zM862 56h258v594H862z"/>
+<path stroke="#d0d5dd" d="M0 56h1120M54 56v594M277 56v594M862 56v594M862 120h258"/>
+<rect x="1011" y="11" width="93" height="34" rx="7" fill="#2949bc"/>
+<rect x="69" y="174" width="192" height="34" rx="6" fill="#e9eeff"/>
+<rect x="309" y="103" width="522" height="480" rx="8" fill="#fff" stroke="#d0d5dd"/>
+<rect x="318" y="159" width="504" height="300" rx="4" fill="#e6eee8" stroke="#2949bc" stroke-width="2"/>
+<rect x="345" y="333" width="112" height="36" rx="6" fill="#253b32"/>
+<rect x="881" y="179" width="219" height="33" rx="6" fill="#f6f7fb" stroke="#d0d5dd"/>
+<g fill="#172033" font-family="system-ui, sans-serif" font-size="14">
+<text x="18" y="33" font-weight="700">Commerce Studio</text><text x="175" y="33">Home ▾</text><text x="405" y="33">Desktop   Tablet   Mobile</text><text x="678" y="33">Undo   Redo   Preview</text><text x="933" y="33">Saved</text>
+<text x="1057" y="33" text-anchor="middle" fill="#fff">Publish</text>
+<text x="18" y="103">▤</text><text x="18" y="151">⊞</text><text x="18" y="199">◉</text><text x="18" y="247">▧</text><text x="18" y="295">⊕</text><text x="18" y="343">▨</text>
+<text x="72" y="97" font-weight="700">Sections</text><text x="73" y="137">Header</text><text x="73" y="164">Home</text><text x="80" y="196">⌄ Hero</text><text x="102" y="230">⌄ Group</text><text x="122" y="261">Heading</text><text x="122" y="291">Button</text><text x="74" y="339" fill="#2949bc">+ Add section</text><text x="74" y="392">Footer</text>
+<text x="337" y="134" font-weight="700">Fieldwork Supply</text><text x="713" y="134">Shop   About</text>
+<text x="345" y="251" font-size="32" font-weight="650">Built for the trail</text><text x="345" y="299">Outdoor essentials for everyday use</text><text x="401" y="356" text-anchor="middle" fill="#fff">Shop now</text>
+<text x="881" y="94" font-size="18" font-weight="700">Hero</text><text x="881" y="150" font-weight="700">Layout</text><text x="893" y="200">Min height                360 px</text>
+<text x="881" y="253">Style</text><text x="881" y="296">Responsive</text><text x="881" y="339">Advanced</text>
+</g></svg>

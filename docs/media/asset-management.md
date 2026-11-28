@@ -1,3 +1,5 @@
-# Asset management
+# Asset lifecycle
 
-Tenant-scoped library with upload progress, search, tags, alt text, focal point and usage references. Validate MIME by content, file/pixel limits and upload authorization; quarantine until processing succeeds. Signed upload/read URLs scoped to tenant and purpose. Prevent deletion of assets referenced by published releases; support replacement via new asset ID and garbage collection after retention.
+Editor requests signed put with kind, declared length and SHA-256. Object key is server-generated and tenant-scoped. Signed URL expires after 10 minutes and restricts headers. Quarantine until worker checks length, checksum, MIME signature, decoder limits and scan. Initial limits are 25 MiB and 50 megapixels for JPEG/PNG/WebP/AVIF, 250 MiB and 5 minutes for MP4/WebM, 1 MiB for WebVTT. Reject SVG initially. Limit concurrent tenant ingestion. Worker strips sensitive metadata from renditions and preserves original in private storage.
+
+States are awaiting-upload, processing, ready, failed and archived. Retry ingestion idempotently and expose safe failure codes. Asset metadata stores display filename, alt and normalized focal point separately from instance crop. Reference counts derive from drafts plus retained releases; deletion first archives and later garbage collects when no references remain. Asset list shows usage and offers instance replacement. Worker and CDN enforce tenant isolation.

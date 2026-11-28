@@ -1,72 +1,38 @@
 # Block catalog
 
-Proposed 65 block identifiers; final definitions require research and implementation review. Category does not imply compatibility. All blocks inherit versioned schema, ID, responsive visibility, spacing and token settings where supported. Leaf blocks reject children; containers declare slots. Each renderer must pass schema/default, invalid-parent, desktop/mobile, keyboard and editor/storefront parity tests. Commerce blocks require typed resource context; missing context renders a safe editor placeholder and explicit storefront fallback.
+These 30 definitions cover the currently named block scope. MVP marks the hero path and general composition needed to support it. All settings use the [codecs and defaults](component-schema.md); slot names and limits below apply in addition to [nesting](nesting-rules.md). Each row's initial configuration is the default preset, with child seeds stated where applicable. Use common [responsive controls](../builder/responsive-engine.md) only where the type permits layout dimensions or visibility. Test the final column at phone and desktop widths and verify invalid settings are rejected.
 
-| Category | ID | Initial contract |
-|---|---|---|
-| Text | `heading` | text, level H1–H6; default H2; preserve semantic hierarchy |
-| Text | `paragraph` | plain text; default short paragraph; wrap long words |
-| Text | `rich-text` | sanitized structured document; default one paragraph |
-| Text | `badge` | Editable badge content; validated settings, responsive sizing and accessible output |
-| Text | `link` | Editable link content; validated settings, responsive sizing and accessible output |
-| Text | `marquee` | Editable marquee content; validated settings, responsive sizing and accessible output |
-| Media | `image` | asset, alt, ratio, fit, focal point; default placeholder; preserve proportions |
-| Media | `video` | asset/provider, poster, controls, mute, loop; default controls enabled |
-| Media | `icon` | Validated media asset or approved source; accessibility fallback and responsive dimensions |
-| Media | `svg` | Validated media asset or approved source; accessibility fallback and responsive dimensions |
-| Media | `gif` | Validated media asset or approved source; accessibility fallback and responsive dimensions |
-| Media | `model-3d` | asset, poster, accessible fallback; lazy load |
-| Layout | `group` | direction, align, justify, gap, width; default column; general children |
-| Layout | `row` | group preset with horizontal direction; stack on mobile |
-| Layout | `column` | group preset with vertical direction |
-| Layout | `grid` | columns, tracks, gap; default two columns; collapse on mobile |
-| Layout | `stack` | group preset with vertical gap |
-| Layout | `divider` | Spacing/layout primitive; no arbitrary positioning; responsive bounds |
-| Layout | `spacer` | Spacing/layout primitive; no arbitrary positioning; responsive bounds |
-| Layout | `container` | max width, padding, alignment; accepts layout/content children |
-| Actions | `button` | label, destination, appearance; default link; no arbitrary JS |
-| Actions | `icon-button` | Editable icon button content; validated settings, responsive sizing and accessible output |
-| Actions | `button-group` | gap, align; accepts button/icon-button/cta |
-| Actions | `cta` | Editable cta content; validated settings, responsive sizing and accessible output |
-| Product | `product-image` | product context, asset fallback, fit; default primary image |
-| Product | `product-title` | Resolve product title from current product/variant context; safe missing-data state |
-| Product | `product-price` | product/variant context, currency formatting; never hardcode price |
-| Product | `product-description` | Resolve product description from current product/variant context; safe missing-data state |
-| Product | `product-rating` | Resolve product rating from current product/variant context; safe missing-data state |
-| Product | `product-sku` | Resolve product sku from current product/variant context; safe missing-data state |
-| Product | `quantity` | Resolve quantity from current product/variant context; safe missing-data state |
-| Product | `variant-picker` | product variants; select valid available combination; synchronize price/stock |
-| Product | `add-to-cart` | selected product/variant, quantity; submit via commerce adapter; error state |
-| Product | `buy-now` | selected valid variant; adapter checkout capability required |
-| Product | `wishlist` | Resolve wishlist from current product/variant context; safe missing-data state |
-| Product | `stock-status` | Resolve stock status from current product/variant context; safe missing-data state |
-| Product | `discount` | Resolve discount from current product/variant context; safe missing-data state |
-| Product | `vendor` | Resolve vendor from current product/variant context; safe missing-data state |
-| Product | `swatches` | Resolve swatches from current product/variant context; safe missing-data state |
-| Collection | `collection-image` | Resolve collection image from collection context; safe missing-data state |
-| Collection | `collection-title` | Resolve collection title from collection context; safe missing-data state |
-| Collection | `collection-description` | Resolve collection description from collection context; safe missing-data state |
-| Collection | `collection-link` | Resolve collection link from collection context; safe missing-data state |
-| Forms | `form` | action capability, fields, consent; default no external endpoint; validated submission |
-| Forms | `text-input` | name, label, placeholder, required; parent form |
-| Forms | `email-input` | name, label, consent/required; parent form; validate email |
-| Forms | `phone-input` | name, label, country hint; parent form |
-| Forms | `textarea` | name, label, max length; parent form |
-| Forms | `select` | name, label, choices; parent form |
-| Forms | `checkbox` | name, label, required; parent form |
-| Forms | `submit` | label; parent form; prevent duplicate submit |
-| Interactive | `accordion` | repeatable titled panels; accessible expanded state; nested content |
-| Interactive | `tabs` | repeatable labeled panels; keyboard tab behavior; nested content |
-| Interactive | `countdown` | Explicit interaction settings; keyboard support; reduced motion; no global side effects |
-| Interactive | `popup` | Explicit interaction settings; keyboard support; reduced motion; no global side effects |
-| Interactive | `tooltip` | Explicit interaction settings; keyboard support; reduced motion; no global side effects |
-| Interactive | `collapsible` | Explicit interaction settings; keyboard support; reduced motion; no global side effects |
-| Social | `social-icons` | Editable social icons content; validated settings, responsive sizing and accessible output |
-| Social | `share-button` | Editable share button content; validated settings, responsive sizing and accessible output |
-| Social | `review` | Editable review content; validated settings, responsive sizing and accessible output |
-| Social | `trust-badge` | Editable trust badge content; validated settings, responsive sizing and accessible output |
-| Advanced | `custom-html` | sanitized HTML only; advanced role; no scripts |
-| Advanced | `embed` | Restricted capability with validation and safe fallback |
-| Advanced | `custom-css` | scoped validated styling; advanced role; forbid unsafe URLs and selectors |
-| Advanced | `app-block` | approved extension manifest, version, slot; sandbox; no arbitrary execution |
+| ID and phase | Settings and default preset | Slots / bindings | Responsive and acceptance |
+|---|---|---|---|
+| heading · MVP | text=Heading; level=2 (1–6); scale=heading token | text may bind text | Wrap long words; heading tag matches configured level. |
+| paragraph · MVP | text=Paragraph (long); alignment=start (start/center/end) | text may bind text | Wrap and honor logical alignment in RTL. |
+| rich-text · MVP | body=empty rich AST | body may bind rich text | Safe links and lists; reject script nodes. |
+| link · MVP | label=Learn more; href=null; newTab=false | label/href bind compatible fields | Native link wraps; omit absent href and warn if intended for publish. |
+| badge · MVP | text=New; tone=accent (neutral/accent/success); placement=flow (flow or corner) | text binds text; corner requires capable parent | Badge stays within container at 320 px. |
+| image · MVP | asset=null; mobileAsset=null; alt=asset default; decorative=false; fit=cover (cover/contain/original/smart); ratio=auto or 1:1/4:3/16:9; focal override=null | asset binds image | Source switch at 640 px; meaningful alt or explicit decorative is required for used image. |
+| video · MVP | asset=null; mobileAsset=null; poster=null; captions=null; label=Video; playback=manual (manual/muted-loop); fit=contain (cover/contain) | asset binds video | Mobile source override; native controls for meaningful video; captions required for speech. |
+| icon · MVP | key=star (star/check/arrow/heart); size=24 px (12–96); label=empty | — | Inline approved glyph; empty label hides from accessibility tree. |
+| group · MVP | shared layout settings; flow=column; gap=16 px | children content 0–50 | Nested layout and independent layering; test row→column override. |
+| row · MVP | shared layout; direction=row; wrap=true | children content 0–50 | Mobile column default; tab order stays coherent. |
+| column · MVP | shared layout; direction=column; gap=16 px | children content 0–50 | Long text cannot force horizontal scroll. |
+| grid · MVP | shared grid settings; columns=1/2/3 mobile/tablet/desktop | children content 0–50 | Grid tracks shrink; same reading order. |
+| spacer · MVP | space=16 px (0–128, responsive) | — | Empty non-focusable block matches configured size. |
+| divider · MVP | thickness=1 px (1–8); color=border; orientation=horizontal (horizontal/vertical) | — | Width/height follows orientation; semantic separator. |
+| button · MVP | label=Shop now; href=null; style=primary (primary/secondary/text); newTab=false | label and href bind compatible fields | Valid link or inert draft treatment; hit area min 44 px on touch. |
+| form · 7 | action=contact (contact/newsletter); submitLabel=Send; successText=Thanks | fields input 1–12, seed email; no nested forms or iframe apps | Inline errors and server error summary; one server submission per retry key. |
+| input · 7 | key=email; label=Email; kind=email (text/email/textarea/checkbox); required=true; placeholder=empty | Form fields only; no binding | Real label and unique keys per form; visible errors on keyboard submit. |
+| product-image · 7 | ratio=1:1 (1:1/4:3/auto); fit=contain (cover/contain); position=0 (0–19) | product media context | Responsive sources; no broken image for absent media. |
+| product-title · 7 | level=2 (1–6); linkToProduct=true | product title/URL | Heading wraps and points to product when eligible. |
+| product-price · 7 | showCompareAt=true | active variant price/currency | Sale pricing has text alternative; formats minor units correctly. |
+| product-rating · 7 | showCount=true | product rating summary | Hide absent rating; announce value/scale/count. |
+| variant-picker · 7 | display=buttons (buttons/select); showUnavailable=true | product variants; one per product detail form | Selection updates scoped variant/availability; disabled value is explained. |
+| add-to-cart · 7 | label=Add to cart; quantity=1 (1–99) | active in-stock variant; one per product form | Pending, error and success announced; prevent duplicate submit. |
+| collection-image · 7 | ratio=4:3 (1:1/4:3/auto); fit=cover (contain/cover) | collection image | Responsive rendition and descriptive alt. |
+| collection-title · 7 | linkToCollection=true; level=2 (1–6) | collection title/URL | Wrap and route to collection. |
+| collection-description · 7 | truncate=0 (0–500, 0 shows full) | collection description | Rich output sanitized; truncate by visible characters only. |
+| accordion · 5 | label=Details; defaultOpen=false | body panel 1–12, seed Paragraph | Native disclosure semantics; collapsed content unreachable by Tab. |
+| tabs · 5 | labels=[Overview, Details] (2–6 text); initial=0 (valid index) | panels Group 2–6 seeded with two Groups; one label per panel, operations keep pair aligned | Narrow view scrolls tab list; arrow/Home/End and selected panel work. |
+| countdown · 5 | endsAt=null (ISO-8601 instant); finishedText=Offer ended | optional date binding | UTC instant with server clock base; no per-second live announcements. |
+| app-block · 7 | installationId and extensionId required; settings validated against manifest | extension slots only; app-scoped capability data | Declared sizing, sandbox policy and revocation fallback. |
 
+The remaining original block candidates and their dispositions are specified in [catalog expansion](catalog-expansion.md).
