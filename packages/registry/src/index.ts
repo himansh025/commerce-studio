@@ -368,3 +368,53 @@ export function instantiatePreset(
     throw new Error("Invalid preset: " + JSON.stringify(result.issues));
   return root;
 }
+
+// All editor surfaces use the same atomic structural move. A failed operation
+// returns issues without altering the input document or allocating history.
+export type DropPosition = "before" | "after" | "inside";
+
+export function moveNode(
+  document: Document,
+  sourceId: string,
+  targetId: string,
+  position: DropPosition,
+  slotName?: string,
+): ReturnType<typeof validateDocument> {
+  const invalid = (message: string): ReturnType<typeof validateDocument> => ({
+    ok: false,
+    issues: [{ path: "", code: "move", message }],
+  });
+  const checked = validateDocument(document, registry);
+  if (!checked.ok) return checked;
+  const draft = checked.document;
+  function find(id: string, lists: Node[][]): { node: Node; siblings: Node[]; index: number } | undefined {
+    for (const siblings of lists) {
+      for (const [index, node] of siblings.entries()) {
+        if (node.id === id) return { node, siblings, index };
+        const child = find(id, Object.values(node.slots));
+        if (child) return child;
+      }
+    }
+  }
+  const roots = Object.values(draft.regions);
+  const source = find(sourceId, roots);
+  const target = find(targetId, roots);
+  if (!source || !target) return invalid("The drag source or target no longer exists");
+  if (sourceId === targetId || find(targetId, Object.values(source.node.slots))) {
+    return invalid("Cannot move a component inside its own subtree");
+  }
+  const slot = position === "inside"
+    ? slotName ?? Object.keys(target.node.slots).find((name) =>
+      registry.get(target.node.type)?.slots?.[name]?.accepts.includes(source.node.type))
+    : undefined;
+  if (position === "inside" && (!slot || !Object.hasOwn(target.node.slots, slot))) {
+    return invalid("Choose a compatible container");
+  }
+  const destination = position === "inside" ? target.node.slots[slot!]! : target.siblings;
+  source.siblings.splice(source.index, 1);
+  const index = position === "inside"
+    ? destination.length
+    : destination.findIndex((node) => node.id === targetId) + (position === "after" ? 1 : 0);
+  destination.splice(index, 0, source.node);
+  return validateDocument(draft, registry);
+}

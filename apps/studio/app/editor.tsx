@@ -5,8 +5,10 @@ import type { DragEvent, ReactNode, SyntheticEvent } from "react";
 import {
   createNodeId,
   instantiatePreset,
+  moveNode,
   registry,
 } from "@commerce-studio/registry";
+import type { DropPosition } from "@commerce-studio/registry";
 import { validateDocument } from "@commerce-studio/schema";
 import type { Document, Node } from "@commerce-studio/schema";
 import {
@@ -141,6 +143,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const lastField = useRef("");
   const lastCanvasSelection = useRef("");
   const canvasScroll = useRef(0);
+  const dragSource = useRef("");
   const selectedEntry = locate(document, selected);
   const node = selectedEntry?.node;
   const container =
@@ -206,6 +209,71 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
       lastField.current = "";
       select(id);
       setTab("Sections");
+    });
+    const mime = "application/x-commerce-node";
+    function clearMarkers() {
+      frameDocument!.querySelectorAll("[data-drop-marker]").forEach(element => {
+        element.removeAttribute("data-drop-marker");
+      });
+    }
+    function candidate(event: globalThis.DragEvent) {
+      const element = (event.target as Element | null)?.closest("[data-node]");
+      const id = element?.getAttribute("data-node");
+      const source = locate(document, dragSource.current)?.node;
+      const entry = id ? locate(document, id) : undefined;
+      if (!element || !id || !source || !entry || source.id === id) return;
+      const rect = element.getBoundingClientRect();
+      const parent = element.parentElement;
+      const style = parent && frame.contentWindow?.getComputedStyle(parent);
+      const horizontal = style?.display === "grid" ||
+        (style?.display === "flex" && style.flexDirection.startsWith("row"));
+      const fraction = horizontal
+        ? (event.clientX - rect.left) / Math.max(1, rect.width)
+        : (event.clientY - rect.top) / Math.max(1, rect.height);
+      const slot = Object.keys(entry.node.slots).find(name =>
+        registry.get(entry.node.type)?.slots?.[name]?.accepts.includes(source.type));
+      const position: DropPosition = slot && fraction >= .25 && fraction <= .75
+        ? "inside"
+        : (horizontal && style?.direction === "rtl" ? fraction >= .5 : fraction < .5)
+          ? "before" : "after";
+      return { element, id, position, slot, horizontal };
+    }
+    frameDocument.addEventListener("dragstart", event => {
+      const element = (event.target as Element | null)?.closest("[data-node]");
+      const id = element?.getAttribute("data-node");
+      if (!id || !event.dataTransfer || managed?.readOnly) return;
+      dragSource.current = id;
+      event.dataTransfer.setData(mime, id);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    frameDocument.addEventListener("dragover", event => {
+      if (!event.dataTransfer?.types.includes(mime)) return;
+      event.preventDefault();
+      clearMarkers();
+      const next = candidate(event);
+      if (!next) {
+        event.dataTransfer.dropEffect = "none";
+        return;
+      }
+      event.dataTransfer.dropEffect = "move";
+      next.element.setAttribute("data-drop-marker", next.position === "inside"
+        ? "inside" : next.position + (next.horizontal ? "-x" : "-y"));
+    });
+    frameDocument.addEventListener("drop", event => {
+      if (!event.dataTransfer?.types.includes(mime)) return;
+      event.preventDefault();
+      const next = candidate(event);
+      const source = event.dataTransfer.getData(mime);
+      clearMarkers();
+      dragSource.current = "";
+      if (next) move(source, next.id, next.position, next.slot);
+    });
+    frameDocument.addEventListener("dragend", () => {
+      clearMarkers();
+      dragSource.current = "";
+    });
+    frameDocument.addEventListener("dragleave", event => {
+      if (!event.relatedTarget) clearMarkers();
     });
   }
 
@@ -345,43 +413,39 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     });
   }
 
+  function move(from: string, id: string, position: DropPosition, slot?: string) {
+    if (!from || from === id || managed?.readOnly) return;
+    if (latest.current !== document) {
+      setMessage("The document changed. Try the move again.");
+      return;
+    }
+    const result = moveNode(document, from, id, position, slot);
+    if (!result.ok) {
+      setMessage(result.issues[0]?.message ?? "Invalid drop");
+      return;
+    }
+    commit(draft => { draft.regions = result.document.regions; }, from);
+  }
+
+  function sidebarPosition(event: DragEvent): DropPosition {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+  }
+
   function drop(event: DragEvent, id: string, inside = false) {
     event.preventDefault();
     event.stopPropagation();
     setTarget("");
-    const from = event.dataTransfer.getData("application/x-commerce-node");
-    if (!from || from === id) return;
-    const source = locate(document, from);
-    const destination = locate(document, id);
-    if (!source || !destination || contains(source.node, id)) {
-      setMessage("Choose a target outside the dragged subtree");
-      return;
-    }
-    commit((draft) => {
-      const source = locate(draft, from);
-      if (!source) return;
-      source.siblings.splice(source.index, 1);
-      const entry = locate(draft, id);
-      if (!entry) return;
-      if (inside) Object.values(entry.node.slots)[0]?.push(source.node);
-      else entry.siblings.splice(entry.index, 0, source.node);
-    }, from);
-  }
-
-  function contains(node: Node, id: string): boolean {
-    return (
-      node.id === id ||
-      Object.values(node.slots)
-        .flat()
-        .some((child) => contains(child, id))
-    );
+    dragSource.current = "";
+    move(event.dataTransfer.getData("application/x-commerce-node"), id,
+      inside ? "inside" : sidebarPosition(event));
   }
 
   function tree(rows: Node[], depth = 0): ReactNode {
     return rows.map((row) => (
       <li key={row.id}>
         <div
-          className={`layer ${row.id === selected ? "is-selected" : ""} ${target === row.id ? "drop-target" : ""}`}
+          className={`layer ${row.id === selected ? "is-selected" : ""} ${target === row.id + ":before" ? "drop-before" : target === row.id + ":after" ? "drop-after" : ""}`}
           style={{ paddingLeft: 10 + depth * 15 }}
           onDragOver={(event) => {
             if (
@@ -389,7 +453,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             )
               return;
             event.preventDefault();
-            setTarget(row.id);
+            setTarget(row.id + ":" + sidebarPosition(event));
           }}
           onDrop={(event) => drop(event, row.id)}
         >
@@ -397,10 +461,11 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             className="grip"
             draggable
             onDragStart={(event) => {
+              dragSource.current = row.id;
               event.dataTransfer.setData("application/x-commerce-node", row.id);
               event.dataTransfer.effectAllowed = "move";
             }}
-            onDragEnd={() => setTarget("")}
+            onDragEnd={() => { dragSource.current = ""; setTarget(""); }}
             aria-hidden="true"
           >
             ⠿

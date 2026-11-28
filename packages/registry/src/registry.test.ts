@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { themeSchema, validateDocument } from "@commerce-studio/schema";
 import type { Document, Node } from "@commerce-studio/schema";
-import { instantiatePreset, registry } from "./index.ts";
+import { instantiatePreset, moveNode, registry } from "./index.ts";
 
 const fixture = (root = instantiatePreset("hero-centered", 1)): Document => ({
   schemaVersion: 1,
@@ -148,4 +148,33 @@ test("accepts portrait image ratios and rejects unsafe focal positions", () => {
   assert.equal(validateDocument(doc, registry).ok, true);
   block.responsive.desktop!.focalX = 101;
   assert.ok(errors(doc).some((issue) => issue.path.endsWith("/responsive/desktop/focalX")));
+});
+
+test("moves whole subtrees before, after and inside without mutating the source", () => {
+  const doc = fixture();
+  const group = doc.regions.body[0]!.slots.foreground![0]!;
+  const [heading, button] = group.slots.children!;
+  const original = JSON.stringify(doc);
+  const reordered = moveNode(doc, heading!.id, button!.id, "after");
+  assert.ok(reordered.ok);
+  assert.deepEqual(reordered.document.regions.body[0]!.slots.foreground![0]!.slots.children!.map(n => n.id), [button!.id, heading!.id]);
+  const layout = instantiatePreset("custom-layout-empty", 1);
+  doc.regions.body.push(layout);
+  const moved = moveNode(doc, heading!.id, layout.id, "inside");
+  assert.ok(moved.ok);
+  assert.equal(moved.document.regions.body[1]!.slots.body![0]!.id, heading!.id);
+  assert.equal(JSON.stringify({...doc, regions: {...doc.regions, body: [doc.regions.body[0]]}}), original);
+});
+
+test("invalid moves never delete nodes or mutate the source document", () => {
+  const doc = fixture();
+  const root = doc.regions.body[0]!;
+  const group = root.slots.foreground![0]!;
+  const [heading, button] = group.slots.children!;
+  const original = JSON.stringify(doc);
+  assert.equal(moveNode(doc, group.id, heading!.id, "inside").ok, false);
+  assert.equal(moveNode(doc, button!.id, heading!.id, "inside").ok, false);
+  assert.equal(moveNode(doc, heading!.id, root.id, "before").ok, false);
+  assert.equal(moveNode(doc, heading!.id, "missing", "after").ok, false);
+  assert.equal(JSON.stringify(doc), original);
 });

@@ -64,3 +64,7 @@ In **Edit page details**, name a shared template from the current saved draft. S
 ### Responsive image controls
 
 Select an Image block to edit its fit, aspect ratio and horizontal/vertical focal position at the active preview breakpoint. Original proportions ignore the requested ratio. Cover crops; contain preserves the entire image. Existing documents default to a centered focal point. Focal settings use integer percentages (0–100) at the instance level; asset-level normalized coordinates remain future work. Smart currently uses a conservative contain fallback, not subject detection or background matching. Image upload and asset processing are still pending. Tests cover the new schema and shared rendering output; browser verification is required before release.
+
+### Canvas drag and drop (incremental implementation)
+
+Editor nodes can be dragged directly in the same-origin edit canvas, and layer handles can target the canvas. Drop indicators distinguish before/after in row, column and grid layouts and an inside zone for compatible containers. Sidebar rows use before/after; the plus control accepts inside drops. A shared move operation validates the entire resulting tree before history changes; missing targets, incompatible slots and cycles leave the source intact. This uses native desktop drag events in the existing script-disabled iframe, not the future dedicated-origin pointer bridge. Touch, palette dragging, auto-scroll, keyboard target navigation and browser verification remain pending.

@@ -141,7 +141,7 @@ function renderNode(node: Node, options: Options): string {
       ];
     })
     .join(";");
-  const attributes = `data-node="${escape(node.id)}" style="${styles}"${options.editor && options.selected === node.id ? ' data-selected="true"' : ""}`;
+  const attributes = `data-node="${escape(node.id)}"${options.editor ? ' draggable="true"' : ""} style="${styles}"${options.editor && options.selected === node.id ? ' data-selected="true"' : ""}`;
   const children = Object.values(node.slots)
     .flat()
     .map((child) => renderNode(child, options))
@@ -256,6 +256,12 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .glyph-icon{font-size:var(--icon-size);line-height:1}.badge{font-weight:650;padding:4px 9px;border-radius:999px;background:#eaf4c8;color:#213026;overflow-wrap:anywhere}.badge-neutral{background:#f2f0ed}.badge-success{background:#d8f4e6}.plain-link{text-decoration:underline;overflow-wrap:anywhere}
 .empty-layout{padding:14px;border:1px dashed #8c859d;border-radius:5px}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
+[draggable="true"][data-node]{cursor:grab}
+[data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
+[data-drop-marker="before-y"]{box-shadow:inset 0 3px #7357e8}
+[data-drop-marker="after-y"]{box-shadow:inset 0 -3px #7357e8}
+[data-drop-marker="before-x"]{box-shadow:inset 3px 0 #7357e8}
+[data-drop-marker="after-x"]{box-shadow:inset -3px 0 #7357e8}
 `;
 
 export function renderStorefront(
