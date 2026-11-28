@@ -73,6 +73,17 @@ function safeLink(value: unknown): string | undefined {
 type Options = { selected?: string; editor?: boolean; title?: string };
 const viewportScopes = ["mobile", "tablet", "desktop"] as const;
 
+function menuLinks(value: unknown, editor?: boolean): string {
+  if (!Array.isArray(value)) return "";
+  return value.map(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+    const url = safeLink(item.url);
+    const label = escape(item.label);
+    if (!url || !label) return "";
+    return editor ? `<span>${label}</span>` : `<a href="${escape(url)}">${label}</a>`;
+  }).join("");
+}
+
 function renderNode(node: Node, options: Options): string {
   if (!node.enabled) return "";
   const styleSections = viewportScopes.map((scope) => ({
@@ -255,6 +266,17 @@ function renderNode(node: Node, options: Options): string {
       }).join("");
       return `<section class="slider-section${options.editor ? " slider-edit" : ""}" aria-label="Slideshow" ${attributes}><div class="slide-track" tabindex="0" aria-label="Slides">${cards}</div></section>`;
     }
+    case "header": {
+      const brand = escape(settings.brand);
+      const links = menuLinks(settings.links, options.editor);
+      const logo = settings.logo === sampleAsset ? `<img class="store-logo" src="${escape(sampleImage)}" alt="${brand}">` : `<strong class="brand">${brand}</strong>`;
+      return `<header class="store-header${settings.sticky ? " sticky-header" : ""}" ${attributes}><div class="header-main">${logo}${links ? `<nav class="desktop-nav" aria-label="Main navigation">${links}</nav><details class="mobile-nav"${options.editor ? " open" : ""}><summary>Menu</summary><nav aria-label="Main navigation">${links}</nav></details>` : ""}</div><div class="header-extras">${children}</div></header>`;
+    }
+    case "footer": {
+      const links = menuLinks(settings.links, options.editor);
+      const legal = menuLinks(settings.legalLinks, options.editor);
+      return `<footer class="store-footer" ${attributes}>${settings.brand ? `<strong class="brand">${escape(settings.brand)}</strong>` : ""}<div class="footer-extras">${children}</div>${links ? `<nav aria-label="Footer links">${links}</nav>` : ""}${legal ? `<nav aria-label="Legal links">${legal}</nav>` : ""}${settings.copyright ? `<small>${escape(settings.copyright)}</small>` : ""}</footer>`;
+    }
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -376,6 +398,9 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 @media(prefers-reduced-motion:reduce){.marquee-track{animation:none;width:100%}.marquee-items{flex-wrap:wrap;gap:16px;padding:0;flex-shrink:1}.marquee-items span{white-space:normal;overflow-wrap:anywhere}.marquee-items.duplicate{display:none}}
 .slider-section{padding:clamp(16px,4vw,48px);max-width:1200px;margin-inline:auto}.slide-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scroll-behavior:smooth}.slide-card{min-width:0;flex:0 0 100%;scroll-snap-align:start;padding:clamp(24px,5vw,64px);background:#eeeee7;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:260px}.slide-card .group{max-width:100%}.slide-controls{display:flex;align-items:center;justify-content:center;gap:16px}.slide-controls a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #8b958e;border-radius:50%;text-decoration:none}.slider-edit .slide-track{display:grid;overflow:visible}.slider-edit .slide-card{min-height:160px}
 @media(prefers-reduced-motion:reduce){.slide-track{scroll-behavior:auto}}
+.store-header,.store-footer{padding:20px clamp(16px,5vw,64px);background:#f7f6f2;color:#1c2924;min-width:0}.store-header{border-bottom:1px solid #d3d5cd}.sticky-header{position:sticky;top:0;z-index:20}
+.header-main{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.store-logo{max-width:120px;max-height:64px;object-fit:contain}.store-header .brand,.store-footer .brand{overflow-wrap:anywhere}.desktop-nav,.mobile-nav nav,.store-footer nav{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.desktop-nav a,.mobile-nav a,.store-footer a{color:inherit;overflow-wrap:anywhere}.mobile-nav{display:none;max-width:100%}.mobile-nav summary{cursor:pointer;padding:12px}.mobile-nav nav{padding:12px 0}.header-extras,.footer-extras{display:flex;flex-direction:column;gap:12px;min-width:0}.store-footer{display:grid;gap:16px;border-top:1px solid #d3d5cd}.store-footer small{color:inherit}
+@media(max-width:1023px){.desktop-nav{display:none}.mobile-nav{display:block}}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
@@ -394,5 +419,7 @@ export function renderStorefront(
     : "";
   const region = (name: keyof Document["regions"]) =>
     document.regions[name].map((node) => renderNode(node, options)).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
+  const customHeader = document.regions.header.some(node => node.enabled && node.type === "header");
+  const customFooter = document.regions.footer.some(node => node.enabled && node.type === "footer");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body>${customHeader ? "" : '<header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>'}${region("header")}<main>${region("body")}</main>${region("footer")}${customFooter ? "" : '<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer>'}</body></html>`;
 }
