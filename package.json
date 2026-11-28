@@ -1,0 +1,20 @@
+{
+  "name": "commerce-studio",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=24.22.3 <25" },
+  "scripts": {
+    "dev": "pnpm --filter @commerce-studio/studio dev",
+    "dev:storefront": "pnpm --filter @commerce-studio/storefront dev",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "node --experimental-strip-types --test packages/registry/src/*.test.ts",
+    "build": "pnpm -r --filter './apps/*' build"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "typescript": "5.9.3"
+  }
+}

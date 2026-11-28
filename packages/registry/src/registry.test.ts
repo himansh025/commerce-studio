@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { themeSchema, validateDocument } from "@commerce-studio/schema";
+import type { Document, Node } from "@commerce-studio/schema";
+import { instantiatePreset, registry } from "./index.ts";
+
+const fixture = (root = instantiatePreset("hero-centered", 1)): Document => ({
+  schemaVersion: 1, regions: { header: [], body: [root], footer: [] },
+});
+const heading = (doc: Document) => doc.regions.body[0]!.slots.foreground![0]!.slots.children![0]!;
+const errors = (doc: unknown) => {
+  const result = validateDocument(doc, registry);
+  if (result.ok) assert.fail("Expected invalid document");
+  return result.issues;
+};
+
+test("instantiates independent, valid presets with fresh IDs", () => {
+  const a = fixture();
+  const b = fixture();
+  assert.notEqual(heading(a).id, heading(b).id);
+  heading(a).settings.text = "Updated";
+  assert.equal(heading(b).settings.text, "Heading");
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(a)), registry), { ok: true, document: a });
+  assert.equal(validateDocument(fixture(instantiatePreset("custom-layout-empty", 1)), registry).ok, true);
+  assert.throws(() => instantiatePreset("hero-centered", 99), /Unknown preset/);
+});
+
+test("rejects duplicate IDs and ancestor cycles", () => {
+  const doc = fixture();
+  const root = doc.regions.body[0]!;
+  heading(doc).id = root.id;
+  assert.ok(errors(doc).some(issue => issue.code === "duplicate_id"));
+  root.slots.foreground!.push(root);
+  assert.equal(errors(doc)[0]?.code, "cycle");
+});
+
+test("rejects settings, bindings, overrides and slots that are outside their contracts", () => {
+  const doc = fixture();
+  const block = heading(doc);
+  block.settings.unlisted = "invalid";
+  block.responsive.mobile = { text: "invalid override" };
+  block.bindings.text = { source: "page", field: "privateField", expectedType: "text", fallback: "" };
+  block.slots.children = [];
+  assert.deepEqual(errors(doc).map(issue => issue.code), ["setting", "setting", "binding", "slot"]);
+});
+
+test("checks region, required slots, and component versions", () => {
+  const doc = fixture();
+  const root = doc.regions.body.pop()!;
+  doc.regions.header.push(root);
+  root.slots.foreground = [];
+  assert.deepEqual(errors(doc).map(issue => issue.code), ["region", "cardinality"]);
+  root.schemaVersion = 42;
+  assert.equal(errors(doc)[0]?.code, "unknown_definition");
+});
+
+test("rejects nesting beyond the eighth block level", () => {
+  const doc = fixture();
+  const root = doc.regions.body[0]!;
+  const group = root.slots.foreground![0]!;
+  const emptyGroup = (): Node => ({ ...group, id: crypto.randomUUID(), slots: { children: [] } });
+  let deepest = group;
+  for (let i = 0; i < 8; i++) {
+    const child = emptyGroup();
+    deepest.slots.children = [child];
+    deepest = child;
+  }
+  assert.equal(errors(doc)[0]?.code, "depth");
+});
+
+test("validates theme color schemes and version", () => {
+  const theme = {
+    schemaVersion: 1, name: "Studio", registryVersion: 1,
+    tokens: {
+      baseScheme: "base", maxContentWidth: 1200, bodyFont: "system", headingFont: "system",
+      schemes: { base: { surface: "#ffffff", text: "#182230", muted: "#475467", border: "#d0d5dd", accent: "#185adb" } },
+    },
+  };
+  assert.equal(themeSchema.safeParse(theme).success, true);
+  assert.equal(themeSchema.safeParse({ ...theme, schemaVersion: 99 }).success, false);
+  assert.equal(themeSchema.safeParse({ ...theme, tokens: { ...theme.tokens, baseScheme: "missing" } }).success, false);
+});
