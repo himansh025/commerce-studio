@@ -130,3 +130,21 @@ test("rich content escapes raw HTML and slider navigation remains native", () =>
   assert.match(html, /Pause scrolling/);
   assert.doesNotMatch(html, /<script>/);
 });
+
+test("authored global sections replace demo shell and escape navigation labels", () => {
+  const doc = createSample();
+  const header = instantiatePreset("header", 1);
+  header.settings.brand = "My Shop";
+  header.settings.links = [{ label: "<Products>", url: "https://example.com/products" }];
+  const footer = instantiatePreset("footer", 1);
+  footer.settings.copyright = "My Shop copyright";
+  doc.regions.header.push(header);
+  doc.regions.footer.push(footer);
+  const html = renderStorefront(doc);
+  assert.match(html, /class="store-header"/);
+  assert.match(html, /href="https:\/\/example.com\/products"/);
+  assert.match(html, /&lt;Products&gt;/);
+  assert.match(html, /class="store-footer"/);
+  assert.match(html, /My Shop copyright/);
+  assert.doesNotMatch(html, /<header class="top">|<footer class="foot">/);
+});
