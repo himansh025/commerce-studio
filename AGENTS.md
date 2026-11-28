@@ -1,0 +1,3 @@
+# Agent instructions
+
+Read PROJECT_SPEC.md and the relevant docs before changes. Complete research before committing to architecture. Use original branding; do not copy proprietary editor code. Keep schemas versioned, IDs stable, and renderer shared. Validate tree edits and tenant authorization server-side. Do not bypass compatibility, accessibility or publication checks. Use small commits; never overwrite unrelated user changes. Run lint, typecheck, unit and E2E tests once tooling exists; report actual results, not assumed passes. Update specs and migration tests when contracts change. No secrets or untrusted scripts. Stop at unresolved decisions affecting security or data loss.
