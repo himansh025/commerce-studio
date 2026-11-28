@@ -1,0 +1,3 @@
+# Editor screens
+
+Sections: searchable actual preset thumbnails and contextual insertion. Blocks: primitive/group/commerce components filtered by selected slot; add or drag into canvas. Themes: installed/draft/published versions with preview and duplicate. Pages: route/template/status management. Apps: installed permissions and approved extensions. Assets: upload/select/focal point. Main editor: left layer tree, center responsive canvas, right inspector, compact top toolbar. Define loading/empty/error states for every screen. Reference mockups are conceptual; no image assets committed yet. Test consistent navigation and keyboard behavior.
