@@ -83,10 +83,17 @@ function initialDocument() {
   );
 }
 
-export default function Editor() {
+type ManagedDraft = {
+  title: string;
+  document: Document;
+  save: (document: Document) => Promise<void>;
+  dirty: (value: boolean) => void;
+};
+
+export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [history, setHistory] = useState<History>(() => ({
     past: [],
-    current: initialDocument(),
+    current: managed?.document ?? initialDocument(),
     future: [],
   }));
   const document = history.current;
@@ -94,7 +101,11 @@ export default function Editor() {
   const [device, setDevice] = useState<Device>("Desktop");
   const [preview, setPreview] = useState(false);
   const [tab, setTab] = useState<"Sections" | "Blocks">("Sections");
-  const [message, setMessage] = useState("Sample draft");
+  const [message, setMessage] = useState(
+    managed ? "Saved draft" : "Sample draft",
+  );
+  const [saving, setSaving] = useState(false);
+  const latest = useRef(document);
   const [target, setTarget] = useState("");
   const [canvasWidth, setCanvasWidth] = useState(840);
   const canvas = useRef<HTMLDivElement>(null);
@@ -112,13 +123,16 @@ export default function Editor() {
   const width = widths[device];
   const scale = Math.min(1, canvasWidth / width);
 
+  const local = !managed;
   useEffect(() => {
+    if (!local) return;
     const frame = window.requestAnimationFrame(() => {
       try {
         const saved = localStorage.getItem(storageKey);
         if (!saved) return;
         const result = validateDocument(JSON.parse(saved), registry);
         if (!result.ok) return;
+        latest.current = result.document;
         setHistory({ past: [], current: result.document, future: [] });
         select(result.document.regions.body[0]?.id ?? "");
         setMessage("Draft restored");
@@ -127,7 +141,7 @@ export default function Editor() {
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [local]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -157,6 +171,8 @@ export default function Editor() {
         ? history.past
         : [...history.past, document].slice(-100);
     lastField.current = field;
+    latest.current = result.document;
+    managed?.dirty(true);
     setHistory({ past, current: result.document, future: [] });
     if (nextSelection !== undefined) select(nextSelection);
     setMessage("Unsaved changes");
@@ -179,6 +195,8 @@ export default function Editor() {
     const previous = history.past.at(-1);
     if (!previous) return;
     lastField.current = "";
+    latest.current = previous;
+    managed?.dirty(true);
     setHistory({
       past: history.past.slice(0, -1),
       current: previous,
@@ -192,6 +210,8 @@ export default function Editor() {
     const next = history.future[0];
     if (!next) return;
     lastField.current = "";
+    latest.current = next;
+    managed?.dirty(true);
     setHistory({
       past: [...history.past, document],
       current: next,
@@ -323,12 +343,24 @@ export default function Editor() {
     ));
   }
 
-  function save() {
+  async function save() {
+    setSaving(true);
     try {
-      localStorage.setItem(storageKey, JSON.stringify(document));
-      setMessage("Saved on this device");
-    } catch {
-      setMessage("Could not save on this device");
+      if (managed) {
+        await managed.save(document);
+        const unchanged = latest.current === document;
+        managed.dirty(!unchanged);
+        setMessage(unchanged ? "Draft saved" : "Unsaved changes");
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(document));
+        setMessage("Saved on this device");
+      }
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not save draft",
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -370,7 +402,7 @@ export default function Editor() {
           </span>
           <strong>Commerce Studio</strong>
           <span className="toolbar-separator" />
-          <span className="page-name">Home</span>
+          <span className="page-name">{managed?.title ?? "Home"}</span>
         </div>
         <div className="viewport" aria-label="Preview viewport">
           {(Object.keys(widths) as Device[]).map((mode) => (
@@ -409,8 +441,8 @@ export default function Editor() {
           >
             {preview ? "Back to editor" : "Preview"}
           </button>
-          <button className="primary-button" onClick={save}>
-            Save draft
+          <button className="primary-button" disabled={saving} onClick={save}>
+            {saving ? "Saving…" : "Save draft"}
           </button>
         </div>
       </header>
@@ -419,7 +451,7 @@ export default function Editor() {
           <aside className="layers" aria-label="Page structure">
             <div className="panel-title">
               <span>Structure</span>
-              <span className="quiet">Home page</span>
+              <span className="quiet">{managed?.title ?? "Home page"}</span>
             </div>
             <div className="tabs">
               {(["Sections", "Blocks"] as const).map((item) => (

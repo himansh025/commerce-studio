@@ -70,7 +70,7 @@ function safeLink(value: unknown): string | undefined {
   }
 }
 
-type Options = { selected?: string; editor?: boolean };
+type Options = { selected?: string; editor?: boolean; title?: string };
 const viewportScopes = ["mobile", "tablet", "desktop"] as const;
 
 function renderNode(node: Node, options: Options): string {
@@ -197,5 +197,5 @@ export function renderStorefront(
 ): string {
   const region = (name: keyof Document["regions"]) =>
     document.regions[name].map((node) => renderNode(node, options)).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fieldwork Supply</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
 }
