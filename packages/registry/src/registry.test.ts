@@ -138,3 +138,14 @@ test("validates new section presets and rejects children in leaf slots", () => {
   announcement.slots.children = banner.slots.foreground ?? [];
   assert.equal(errors(doc)[0]?.code, "slot");
 });
+
+test("accepts portrait image ratios and rejects unsafe focal positions", () => {
+  const doc = fixture();
+  const block = heading(doc);
+  block.type = "image";
+  block.settings = { asset: null, ratio: "3:4", fit: "contain", focalX: 20, focalY: 70 };
+  block.responsive = { desktop: { ratio: "16:9", focalX: 100 } };
+  assert.equal(validateDocument(doc, registry).ok, true);
+  block.responsive.desktop!.focalX = 101;
+  assert.ok(errors(doc).some((issue) => issue.code === "setting"));
+});
