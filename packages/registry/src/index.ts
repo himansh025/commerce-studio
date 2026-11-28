@@ -26,6 +26,8 @@ const content = [
   "icon-button",
   "button-group",
   "social-icons",
+  "rich-text",
+  "marquee",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -46,6 +48,69 @@ const textBinding = {
   expectedType: "text",
   fields: { page: ["title", "description"], site: ["name"] },
 } as const;
+
+const richRun = z.strictObject({
+  text: z.string().max(5000), strong: z.boolean().optional(), em: z.boolean().optional(),
+  link: z.url({ protocol: /^(https|mailto|tel)$/ }).optional(),
+});
+const richRuns = z.array(richRun).max(100);
+export const richBody = z.array(z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("paragraph"), runs: richRuns }),
+  z.strictObject({ kind: z.literal("heading"), level: z.number().int().min(2).max(6), runs: richRuns }),
+  z.strictObject({ kind: z.literal("list"), ordered: z.boolean(), items: z.array(richRuns).min(1).max(50) }),
+])).max(100).refine(value => new TextEncoder().encode(JSON.stringify(value)).length <= 65536, "Rich text exceeds 64 KiB");
+export type RichBody = z.infer<typeof richBody>;
+
+// This deliberately limited, reversible text notation never interprets raw HTML.
+export function parseRichText(source: string): RichBody {
+  const inline = (line: string): z.infer<typeof richRuns> => {
+    const runs: z.infer<typeof richRuns> = [];
+    const token = /\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^\s()]+)\)/g;
+    let last = 0;
+    for (const match of line.matchAll(token)) {
+      const index = match.index ?? 0;
+      if (index > last) runs.push({ text: line.slice(last, index) });
+      if (match[1] !== undefined) runs.push({ text: match[1], strong: true });
+      else if (match[2] !== undefined) runs.push({ text: match[2], em: true });
+      else {
+        const url = URL.parse(match[4] ?? "");
+        if (!url || !["https:", "mailto:", "tel:"].includes(url.protocol)) throw Error("Rich text links must use HTTPS, mailto or tel.");
+        runs.push({ text: match[3] ?? "", link: url.href });
+      }
+      last = index + match[0].length;
+    }
+    if (last < line.length) runs.push({ text: line.slice(last) });
+    return runs;
+  };
+  const body: RichBody = [];
+  for (const line of source.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const heading = /^(#{2,6}) (.*)$/.exec(line);
+    const list = /^(-|\d+\.) (.*)$/.exec(line);
+    if (heading) body.push({ kind: "heading", level: heading[1]!.length, runs: inline(heading[2]!) });
+    else if (list) {
+      const ordered = list[1] !== "-";
+      const prior = body.at(-1);
+      if (prior?.kind === "list" && prior.ordered === ordered) prior.items.push(inline(list[2]!));
+      else body.push({ kind: "list", ordered, items: [inline(list[2]!)] });
+    } else body.push({ kind: "paragraph", runs: inline(line) });
+  }
+  return richBody.parse(body);
+}
+export function formatRichText(value: unknown): string {
+  const parsed = richBody.safeParse(value);
+  if (!parsed.success) return "";
+  const inline = (runs: z.infer<typeof richRuns>) => runs.map(run => {
+    let text = run.text;
+    if (run.strong) text = "**" + text + "**";
+    if (run.em) text = "*" + text + "*";
+    if (run.link) text = "[" + text + "](" + run.link + ")";
+    return text;
+  }).join("");
+  return parsed.data.map(block => block.kind === "list"
+    ? block.items.map((item, i) => (block.ordered ? (i + 1) + ". " : "- ") + inline(item)).join("\n")
+    : (block.kind === "heading" ? "#".repeat(block.level) + " " : "") + inline(block.runs)).join("\n\n");
+}
 
 const layoutSettings = {
   flow: z.enum(["row", "column", "grid"]),
@@ -193,6 +258,18 @@ export const registry: Registry = new Map<string, Definition>([
       size: z.number().int().min(16).max(48),
     },
     responsive: ["size"],
+  }],
+  ["rich-text", {
+    kind: "block", version: 1, settings: { body: richBody },
+  }],
+  ["marquee", {
+    kind: "block", version: 1,
+    settings: { messages: z.array(z.string().min(1).max(250)).min(1).max(8), rate: z.number().int().min(10).max(60), pause: z.boolean() },
+  }],
+  ["slider", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { loop: z.boolean() },
+    slots: { slides: { accepts: ["group"], min: 1, max: 12 } },
   }],
   ["group", containerDefinition],
   ["row", containerDefinition],
@@ -418,7 +495,17 @@ const testimonials = blueprint("testimonials", { entries: [{ quote: "", author: 
 testimonials.responsive = { mobile: { columns: 1 }, tablet: { columns: 2 }, desktop: { columns: 3 } };
 const logos = blueprint("logo-list", { columns: 6 }, { images: [blueprint("image", { asset: null, fit: "contain", ratio: "4:3", alt: null })] });
 logos.responsive = { mobile: { columns: 2 }, tablet: { columns: 4 }, desktop: { columns: 6 } };
+const slide = (heading: string, copy: string) => blueprint("group", { flow: "column", alignment: "center", gap: 16 }, {
+  children: [titleBlock(heading), copyBlock(copy), actionBlock("Explore")],
+});
 const presets = [
+  { id: "slider", version: 1, root: blueprint("slider", { loop: false }, { slides: [
+    slide("Discover something new", "Introduce your collection."),
+    slide("Made for you", "Share what makes your brand different."),
+  ] }) },
+  layoutPreset("rich-text", [blueprint("rich-text", { body: parseRichText("## Our story\nShare the inspiration behind your brand.") })]),
+  layoutPreset("scrolling-marquee", [blueprint("marquee", { messages: ["New arrivals", "Discover the collection"], rate: 30, pause: true })]),
+  layoutPreset("editorial-content", [titleBlock("Journal"), presetImage(), blueprint("rich-text", { body: parseRichText("Share an article or a product story.") })]),
   { id: "testimonials", version: 1, root: testimonials },
   { id: "specifications", version: 1, root: blueprint("specifications", { rows: [] }) },
   { id: "size-guide", version: 1, root: blueprint("size-guide", { unit: "cm", rows: [] }) },
