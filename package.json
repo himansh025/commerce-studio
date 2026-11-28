@@ -8,7 +8,7 @@
     "dev:storefront": "pnpm --filter @commerce-studio/storefront dev",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
-    "test": "node --experimental-strip-types --test packages/registry/src/*.test.ts",
+    "test": "node --experimental-strip-types --test packages/registry/src/*.test.ts packages/renderer/src/*.test.ts",
     "build": "pnpm -r --filter './apps/*' build"
   },
   "devDependencies": {

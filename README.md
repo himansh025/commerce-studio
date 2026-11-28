@@ -2,7 +2,7 @@
 
 Commerce Studio is an independent, multi-tenant visual commerce builder. Merchants will compose reusable sections and blocks, preview responsive pages and publish immutable storefront releases. Commerce providers supply catalog, cart and checkout capabilities.
 
-The foundation branch provides two Next.js entry points and shared document, theme and preset validation. Editor interaction and storefront rendering follow in later phases.
+Studio opens an editable sample page. Add sections and nested blocks, edit content and layout, reorder through the layer tree, and preview desktop, tablet and mobile widths. Save draft stores the page in the current browser.
 
 ## Develop locally
 
@@ -13,7 +13,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Studio starts on port 3000. Run `pnpm dev:storefront` for the storefront on port 3001. The storefront returns 404 until it can resolve an active release.
+Studio starts on port 3000. Run `pnpm dev:storefront` for the storefront on port 3001. Open `http://localhost:3001/sample` to see the standalone sample rendered by the same package as the Studio canvas. The storefront root returns 404 until publishing is implemented. The sample uses an [Unsplash image](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b).
 
 ```sh
 pnpm lint
