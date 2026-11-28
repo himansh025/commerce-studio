@@ -10,7 +10,7 @@ In **Sections**, add a section or select one in the layer tree. Use **Add block 
 
 ## Develop locally
 
-Use Node.js 24.22.3 and pnpm 11.25.0, pinned in the workspace.
+Use Node.js 24.22.3 or newer in the 24.x line, or 26.13.1 or newer in the 26.x line, with pnpm 11.25.0. The workspace no longer pins a single local Node executable. CI checks both supported Node lines; dependencies and the frozen lockfile are unchanged.
 
 ```sh
 pnpm install --frozen-lockfile
