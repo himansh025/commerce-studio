@@ -113,6 +113,7 @@ export function formatRichText(value: unknown): string {
     : (block.kind === "heading" ? "#".repeat(block.level) + " " : "") + inline(block.runs)).join("\n\n");
 }
 
+const menuLink = z.strictObject({ label: z.string().min(1).max(250), url: z.url({ protocol: /^(https|mailto|tel)$/ }) });
 const layoutSettings = {
   flow: z.enum(["row", "column", "grid"]),
   gap: z.number().int().min(0).max(96),
@@ -209,6 +210,16 @@ export const registry: Registry = new Map<string, Definition>([
       slots: { body: { accepts: content, min: 1, max: 12 } },
     },
   ],
+  ["header", {
+    kind: "section", version: 1, regions: ["header"], singleton: true,
+    settings: { brand: z.string().max(250), logo: nullableId, sticky: z.boolean(), links: z.array(menuLink).max(12) },
+    slots: { extras: { accepts: content, min: 0, max: 4 } },
+  }],
+  ["footer", {
+    kind: "section", version: 1, regions: ["footer"], singleton: true,
+    settings: { brand: z.string().max(250), copyright: z.string().max(250), links: z.array(menuLink).max(12), legalLinks: z.array(menuLink).max(12) },
+    slots: { extras: { accepts: content, min: 0, max: 12 } },
+  }],
   ["testimonials", {
     kind: "section", version: 1, regions: ["body"],
     settings: {
@@ -271,16 +282,6 @@ export const registry: Registry = new Map<string, Definition>([
     kind: "section", version: 1, regions: ["body"],
     settings: { loop: z.boolean() },
     slots: { slides: { accepts: ["group"], min: 1, max: 12 } },
-  }],
-  ["header", {
-    kind: "section", version: 1, regions: ["header"], singleton: true,
-    settings: { brand: z.string().max(250), sticky: z.boolean(), links: z.array(z.strictObject({ label: z.string().max(250), url: z.url({protocol: /^https$/}) })).max(12) },
-    slots: { extras: { accepts: content, min: 0, max: 4 } },
-  }],
-  ["footer", {
-    kind: "section", version: 1, regions: ["footer"], singleton: true,
-    settings: { brand: z.string().max(250), copyright: z.string().max(250), links: z.array(z.strictObject({ label: z.string().max(250), url: z.url({protocol: /^https$/}) })).max(12) },
-    slots: { extras: { accepts: content, min: 0, max: 12 } },
   }],
   ["tabs", {
     kind: "block", version: 1, settings: {},
@@ -517,12 +518,18 @@ logos.responsive = { mobile: { columns: 2 }, tablet: { columns: 4 }, desktop: { 
 const slide = (heading: string, copy: string) => blueprint("group", { flow: "column", alignment: "center", gap: 16 }, {
   children: [titleBlock(heading), copyBlock(copy), actionBlock("Explore")],
 });
+const headerPreset = () => blueprint("header", { brand: "Your store", logo: null, sticky: false, links: [] }, { extras: [] });
+const footerPreset = (extras: Blueprint[] = []) => blueprint("footer", { brand: "Your store", copyright: "", links: [], legalLinks: [] }, { extras });
 const tabPanel = (title: string) => blueprint("tab-panel", {title}, {body: [copyBlock("Add your content here.")]});
 const presets = [
-  {id: "header", version: 1, root: blueprint("header", {brand: "Your store", sticky: false, links: []}, {extras: []})},
-  {id: "footer", version: 1, root: blueprint("footer", {brand: "Your store", copyright: "", links: []}, {extras: []})},
   layoutPreset("tabs", [blueprint("tabs", {}, {panels: [tabPanel("Overview"), tabPanel("Details")]})]),
   layoutPreset("collapsible-content", [blueprint("accordion", {label: "Read more", defaultOpen: true}, {body: [copyBlock("Add your content here.")]})]),
+  { id: "header", version: 1, root: headerPreset() },
+  { id: "navigation", version: 1, root: headerPreset() },
+  { id: "footer", version: 1, root: footerPreset() },
+  { id: "footer-links", version: 1, root: footerPreset([titleBlock("Useful links")]) },
+  { id: "social-links", version: 1, root: footerPreset([blueprint("social-icons", { channels: [], size: 24 })]) },
+  { id: "copyright", version: 1, root: blueprint("footer", { brand: "", copyright: "", links: [], legalLinks: [] }, { extras: [] }) },
   { id: "slider", version: 1, root: blueprint("slider", { loop: false }, { slides: [
     slide("Discover something new", "Introduce your collection."),
     slide("Made for you", "Share what makes your brand different."),
@@ -615,7 +622,11 @@ const presets = [
 ] as const;
 
 // The editor consumes the public preset descriptors directly.
-export const sectionPresets = presets.map(preset => ({ id: preset.id, version: preset.version, type: preset.root.type }));
+function sectionRegion(type: string): keyof Document["regions"] {
+  const regions = registry.get(type)?.regions;
+  return regions?.includes("body") ? "body" : regions?.[0] ?? "body";
+}
+export const sectionPresets = presets.map(preset => ({ id: preset.id, version: preset.version, type: preset.root.type, region: sectionRegion(preset.root.type) }));
 export function createNodeId(): string {
   // getRandomValues is available when Studio is viewed over HTTP on a local network.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -660,7 +671,7 @@ export function instantiatePreset(
     schemaVersion: 1,
     regions: { header: [], body: [], footer: [] },
   };
-  document.regions[registry.get(root.type)?.regions?.[0] ?? "body"].push(root);
+  document.regions[sectionRegion(root.type)].push(root);
   const result = validateDocument(document, registry);
   if (!result.ok)
     throw new Error("Invalid preset: " + JSON.stringify(result.issues));

@@ -432,7 +432,8 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   function addSection(preset: string) {
     const section = instantiatePreset(preset, 1);
     commit((draft) => {
-      draft.regions[registry.get(section.type)?.regions?.[0] ?? "body"].push(section);
+      const region = sectionPresets.find(item => item.id === preset)?.region ?? "body";
+      draft.regions[region].push(section);
     }, section.id);
     setTab("Sections");
   }
@@ -679,9 +680,10 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </div>
             {tab === "Sections" ? (
               <>
+                <div className="tree-heading">Page content</div>
                 <div className="tree-heading">Header</div>
                 <ul className="tree">{tree(document.regions.header)}</ul>
-                <div className="tree-heading">Page content</div>
+                <div className="tree-heading">Body</div>
                 <ul className="tree">{tree(document.regions.body)}</ul>
                 <div className="tree-heading">Footer</div>
                 <ul className="tree">{tree(document.regions.footer)}</ul>
@@ -689,7 +691,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   <div className="tree-heading">Add a section</div>
                   <input aria-label="Search sections" className="catalog-search" placeholder="Search sections and presets" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
                   {sectionPresets.filter(preset => presetLabel(preset.id, preset.type).toLowerCase().includes(catalogQuery.trim().toLowerCase())).map(preset => (
-                    <button key={preset.id} aria-label={`Add ${presetLabel(preset.id, preset.type)} section`} onClick={() => addSection(preset.id)}>
+                    <button key={preset.id} disabled={Boolean(registry.get(preset.type)?.singleton && document.regions[preset.region].some(item => item.type === preset.type))} aria-label={`Add ${presetLabel(preset.id, preset.type)} section`} onClick={() => addSection(preset.id)}>
                       <span>▧</span>{presetLabel(preset.id, preset.type)}<span>+</span>
                     </button>
                   ))}
@@ -782,6 +784,24 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
                 {node.type === "faq" && textField("heading", "Section heading")}
+                {(node.type === "header" || node.type === "footer") && (
+                  <>
+                    {textField("brand", "Store name")}
+                    <RecordFields key={node.id + JSON.stringify(node.settings.links)} label="Navigation links" fields={["label", "url"]} value={node.settings.links} limit={12} onApply={value => update("links", value)} />
+                  </>
+                )}
+                {node.type === "header" && (
+                  <>
+                    <label><input type="checkbox" checked={Boolean(node.settings.sticky)} onChange={event => update("sticky", event.target.checked)} />{" "}Sticky header</label>
+                    <label>Logo<select value={node.settings.logo === sampleAsset ? "sample" : "none"} onChange={event => update("logo", event.target.value === "sample" ? sampleAsset : null)}><option value="none">Store name</option><option value="sample">Bundled sample image</option></select></label>
+                  </>
+                )}
+                {node.type === "footer" && (
+                  <>
+                    {textField("copyright", "Copyright")}
+                    <RecordFields key={node.id + "legal" + JSON.stringify(node.settings.legalLinks)} label="Legal links" fields={["label", "url"]} value={node.settings.legalLinks} limit={12} onApply={value => update("legalLinks", value)} />
+                  </>
+                )}
                 {node.type === "rich-text" && (
                   <RichTextEditor key={node.id + JSON.stringify(node.settings.body)} value={node.settings.body} onApply={value => update("body", value)} />
                 )}
@@ -793,14 +813,6 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {node.type === "tab-panel" && textField("title", "Tab title")}
-                {(node.type === "header" || node.type === "footer") && (
-                  <>
-                    {textField("brand", "Store name")}
-                    {node.type === "header" && <label><input type="checkbox" checked={Boolean(node.settings.sticky)} onChange={event => update("sticky", event.target.checked)} />{" "}Sticky header</label>}
-                    {node.type === "footer" && textField("copyright", "Copyright")}
-                    <RecordFields key={node.id + JSON.stringify(node.settings.links)} label="Navigation links" fields={["label", "url"]} value={node.settings.links} limit={12} onApply={value => update("links", value)} />
-                  </>
-                )}
                 {node.type === "slider" && (
                   <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
                 )}
@@ -1383,6 +1395,15 @@ function RecordFields({ label, fields, value, limit, minimum = 0, onApply }: {
       for (const row of rows) {
         if (!["Instagram", "Facebook", "YouTube", "TikTok", "Pinterest", "LinkedIn", "X", "Threads"].includes(row.channel ?? "") || URL.parse(row.url ?? "")?.protocol !== "https:") {
           setError("Choose a channel and enter a valid HTTPS URL.");
+          return;
+        }
+      }
+    }
+    if (fields.includes("url") && !fields.includes("channel")) {
+      for (const row of rows) {
+        const url = URL.parse(row.url ?? "");
+        if (!row.label?.trim() || !url || !["https:", "mailto:", "tel:"].includes(url.protocol)) {
+          setError("Enter a label and a valid HTTPS, mailto or tel link.");
           return;
         }
       }
