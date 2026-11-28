@@ -2,17 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { PageDraft, PageSummary } from "@commerce-studio/data";
+import type {
+  PageDraft,
+  PageSummary,
+  Role,
+  SharedTemplate,
+} from "@commerce-studio/data";
 import type { Document } from "@commerce-studio/schema";
 import Editor from "./editor";
+import TeamPanel from "./team-panel";
 
 type Release = { id: string; created_at: string };
 type Workspace = {
   slug: string;
+  role: Role;
   generation: number;
   live_release: string | null;
   pages: PageSummary[];
   releases: Release[];
+  templates: SharedTemplate[];
 };
 class RequestError extends Error {
   constructor(
@@ -54,10 +62,17 @@ export default function WorkspaceApp({
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  const [registering, setRegistering] = useState(false);
+  const [mode, setMode] = useState<"login" | "register" | "join" | "recover">(
+    "login",
+  );
+  const registering = mode === "register";
+  const usingCode = mode === "join" || mode === "recover";
+  const [recoveryCode, setRecoveryCode] = useState("");
   const revisions = useRef(new Map<string, string>());
   const [editorKey, setEditorKey] = useState(0);
-  const [panel, setPanel] = useState<"pages" | "releases">("pages");
+  const [panel, setPanel] = useState<"pages" | "releases" | "team" | "account">(
+    "pages",
+  );
 
   const load = useCallback(async (preferred?: string) => {
     try {
@@ -117,6 +132,19 @@ export default function WorkspaceApp({
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     await perform(async () => {
+      if (usingCode) {
+        await api(mode === "join" ? "/join" : "/recover", "POST", {
+          code: form.get("code"),
+          password: form.get("password"),
+        });
+        setMode("login");
+        setStatus(
+          mode === "join"
+            ? "Invitation accepted. Sign in with the invited email."
+            : "Password reset. Sign in with your new password.",
+        );
+        return;
+      }
       await api(registering ? "/register" : "/login", "POST", {
         email: form.get("email"),
         password: form.get("password"),
@@ -132,10 +160,15 @@ export default function WorkspaceApp({
     const field = event.currentTarget;
     const form = new FormData(field);
     await perform(async () => {
+      const template = String(form.get("template") ?? "");
+      const shared = template.startsWith("shared:")
+        ? template.slice(7)
+        : undefined;
       const item = await api<PageSummary>("/pages", "POST", {
         title: form.get("title"),
         slug: form.get("slug"),
-        template: form.get("template"),
+        template: shared ? "blank" : template,
+        shared_template_id: shared,
       });
       await load(item.id);
       field.reset();
@@ -147,26 +180,45 @@ export default function WorkspaceApp({
     if (!page) return;
     setSaving(true);
     try {
-      const result = await api<{ revision: string }>(
-        "/pages/" + page.id,
-        "PATCH",
-        { revision: revisions.current.get(page.id), document },
-      );
+      const result = await api<{
+        revision: string;
+        updates: { id: string; revision: string }[];
+      }>("/pages/" + page.id, "PATCH", {
+        revision: revisions.current.get(page.id),
+        document,
+      });
       revisions.current.set(page.id, result.revision);
       setWorkspace(
         (old) =>
           old && {
             ...old,
-            pages: old.pages.map((item) =>
-              item.id === page.id
-                ? { ...item, revision: result.revision }
-                : item,
-            ),
+            pages: old.pages.map((item) => {
+              const update = result.updates.find(
+                (entry) => entry.id === item.id,
+              );
+              return update ? { ...item, revision: update.revision } : item;
+            }),
           },
       );
     } finally {
       setSaving(false);
     }
+  }
+
+  async function manageTemplate(title?: string) {
+    if (!page || dirty || saving) return;
+    await perform(async () => {
+      await api("/templates/" + page.id, "POST", {
+        revision: revisions.current.get(page.id),
+        ...(title === undefined ? { detach: true } : { title }),
+      });
+      await load(page.id);
+      setStatus(
+        title === undefined
+          ? "Page detached from shared template"
+          : "Shared template created",
+      );
+    });
   }
 
   async function pageDetails(event: FormEvent<HTMLFormElement>) {
@@ -249,13 +301,38 @@ export default function WorkspaceApp({
           C
         </span>
         <h1>
-          {registering ? "Create a workspace" : "Sign in to Commerce Studio"}
+          {
+            {
+              login: "Sign in to Commerce Studio",
+              register: "Create a workspace",
+              join: "Join a workspace",
+              recover: "Reset your password",
+            }[mode]
+          }
         </h1>
-        <form onSubmit={authenticate}>
-          <label>
-            Email
-            <input name="email" type="email" required autoComplete="username" />
-          </label>
+        <form key={mode} onSubmit={authenticate}>
+          {usingCode ? (
+            <label>
+              {mode === "join" ? "Invitation code" : "Recovery code"}
+              <input
+                name="code"
+                required
+                minLength={43}
+                maxLength={43}
+                autoComplete="off"
+              />
+            </label>
+          ) : (
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                required
+                autoComplete="username"
+              />
+            </label>
+          )}
           <label>
             Password
             <input
@@ -264,7 +341,9 @@ export default function WorkspaceApp({
               required
               minLength={12}
               maxLength={128}
-              autoComplete={registering ? "new-password" : "current-password"}
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
             />
           </label>
           {registering && (
@@ -280,20 +359,59 @@ export default function WorkspaceApp({
             </label>
           )}
           <button className="primary-button" disabled={working}>
-            {registering ? "Create workspace" : "Sign in"}
+            {
+              {
+                login: "Sign in",
+                register: "Create workspace",
+                join: "Accept invitation",
+                recover: "Reset password",
+              }[mode]
+            }
           </button>
         </form>
         <div className="account-links">
-          {allowRegistration && (
+          {mode !== "login" ? (
             <button
               type="button"
               onClick={() => {
-                setRegistering(!registering);
+                setMode("login");
                 setStatus("");
               }}
             >
-              {registering ? "Back to sign in" : "Create a workspace"}
+              Back to sign in
             </button>
+          ) : (
+            <>
+              {allowRegistration && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("register");
+                    setStatus("");
+                  }}
+                >
+                  Create a workspace
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("join");
+                  setStatus("");
+                }}
+              >
+                Use invitation
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("recover");
+                  setStatus("");
+                }}
+              >
+                Use recovery code
+              </button>
+            </>
           )}
           <a href="/demo">Try the sample editor</a>
         </div>
@@ -301,6 +419,9 @@ export default function WorkspaceApp({
       </main>
     );
 
+  const canEdit = workspace.role !== "viewer";
+  const canPublish =
+    workspace.role === "owner" || workspace.role === "publisher";
   const publicPath =
     storefront +
     "/sites/" +
@@ -309,7 +430,9 @@ export default function WorkspaceApp({
   return (
     <>
       <div className="workspace-tools">
-        <strong>{workspace.slug}</strong>
+        <strong>
+          {workspace.slug} <span className="quiet">{workspace.role}</span>
+        </strong>
         <label>
           Page{" "}
           <select
@@ -347,18 +470,34 @@ export default function WorkspaceApp({
         >
           Releases
         </button>
+        {workspace.role === "owner" && (
+          <button
+            aria-expanded={panel === "team"}
+            onClick={() => setPanel("team")}
+          >
+            Team
+          </button>
+        )}
+        <button
+          aria-expanded={panel === "account"}
+          onClick={() => setPanel("account")}
+        >
+          Account
+        </button>
         {workspace.live_release && (
           <a href={publicPath} target="_blank" rel="noreferrer">
             View storefront
           </a>
         )}
-        <button
-          className="primary-button"
-          disabled={working || dirty || saving}
-          onClick={publish}
-        >
-          Publish workspace
-        </button>
+        {canPublish && (
+          <button
+            className="primary-button"
+            disabled={working || dirty || saving}
+            onClick={publish}
+          >
+            Publish workspace
+          </button>
+        )}
         <button
           disabled={working}
           onClick={() => {
@@ -366,6 +505,8 @@ export default function WorkspaceApp({
               void perform(async () => {
                 await api("/logout", "POST");
                 setWorkspace(null);
+                setRecoveryCode("");
+                setPanel("pages");
                 setPage(null);
                 setStatus("");
               });
@@ -375,79 +516,174 @@ export default function WorkspaceApp({
         </button>
       </div>
       <div className="workspace-controls">
-        {panel === "pages" ? (
-          <>
-            <form onSubmit={create} className="page-form">
+        {panel === "team" && workspace.role === "owner" ? (
+          <TeamPanel api={api} />
+        ) : panel === "account" ? (
+          <section aria-label="Account recovery">
+            <form
+              className="page-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const field = event.currentTarget;
+                const form = new FormData(field);
+                void perform(async () => {
+                  setRecoveryCode("");
+                  const result = await api<{ code: string }>(
+                    "/recovery-code",
+                    "POST",
+                    { password: form.get("password") },
+                  );
+                  setRecoveryCode(result.code);
+                  field.reset();
+                });
+              }}
+            >
               <label>
-                Title{" "}
+                Current password{" "}
                 <input
+                  name="password"
+                  type="password"
                   required
-                  name="title"
-                  maxLength={120}
-                  placeholder="About"
+                  minLength={12}
+                  maxLength={128}
+                  autoComplete="current-password"
                 />
               </label>
-              <label>
-                Slug{" "}
-                <input
-                  required
-                  name="slug"
-                  maxLength={60}
-                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                  placeholder="about"
-                />
-              </label>
-              <label>
-                Template{" "}
-                <select name="template">
-                  <option value="hero">Hero</option>
-                  <option value="blank">Blank layout</option>
-                  <option value="sample">Sample storefront</option>
-                </select>
-              </label>
-              <button disabled={working}>Create page</button>
+              <button disabled={working}>Generate recovery code</button>
             </form>
-            {page && (
-              <details className="page-details">
-                <summary>Edit page details</summary>
-                <form
-                  className="page-form"
-                  key={page.id + page.revision}
-                  onSubmit={pageDetails}
-                >
-                  <label>
-                    Page title{" "}
-                    <input
-                      name="title"
-                      defaultValue={page.title}
-                      required
-                      maxLength={120}
-                    />
-                  </label>
-                  <label>
-                    Page slug{" "}
-                    <input
-                      name="slug"
-                      defaultValue={page.slug}
-                      required
-                      maxLength={60}
-                      pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                    />
-                  </label>
-                  <button disabled={working || dirty || saving}>
-                    Save details
-                  </button>
-                  <button
-                    type="button"
-                    disabled={working || dirty || saving}
-                    onClick={archive}
-                  >
-                    Archive page
-                  </button>
-                </form>
-              </details>
+            <p>
+              Save the one-time code somewhere private. Generating a new one
+              replaces the previous code.
+            </p>
+            {recoveryCode && (
+              <label>
+                Recovery code{" "}
+                <input
+                  value={recoveryCode}
+                  readOnly
+                  onFocus={(event) => event.target.select()}
+                />
+              </label>
             )}
-          </>
+          </section>
+        ) : panel === "pages" ? (
+          canEdit ? (
+            <>
+              <form onSubmit={create} className="page-form">
+                <label>
+                  Title{" "}
+                  <input
+                    required
+                    name="title"
+                    maxLength={120}
+                    placeholder="About"
+                  />
+                </label>
+                <label>
+                  Slug{" "}
+                  <input
+                    required
+                    name="slug"
+                    maxLength={60}
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                    placeholder="about"
+                  />
+                </label>
+                <label>
+                  Template{" "}
+                  <select name="template">
+                    <option value="hero">Hero</option>
+                    <option value="blank">Blank layout</option>
+                    <option value="sample">Sample storefront</option>
+                    {workspace.templates.map((template) => (
+                      <option key={template.id} value={"shared:" + template.id}>
+                        {template.title} (shared)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button disabled={working}>Create page</button>
+              </form>
+              {page && (
+                <details className="page-details">
+                  <summary>Edit page details</summary>
+                  <form
+                    className="page-form"
+                    key={page.id + page.revision}
+                    onSubmit={pageDetails}
+                  >
+                    <label>
+                      Page title{" "}
+                      <input
+                        name="title"
+                        defaultValue={page.title}
+                        required
+                        maxLength={120}
+                      />
+                    </label>
+                    <label>
+                      Page slug{" "}
+                      <input
+                        name="slug"
+                        defaultValue={page.slug}
+                        required
+                        maxLength={60}
+                        pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                      />
+                    </label>
+                    <button disabled={working || dirty || saving}>
+                      Save details
+                    </button>
+                    <button
+                      type="button"
+                      disabled={working || dirty || saving}
+                      onClick={archive}
+                    >
+                      Archive page
+                    </button>
+                  </form>
+                  {page.shared_template_id ? (
+                    <div>
+                      <p>
+                        Shared template:{" "}
+                        {
+                          workspace.templates.find(
+                            (item) => item.id === page.shared_template_id,
+                          )?.title
+                        }
+                        . Saving layout edits updates every linked page draft.
+                      </p>
+                      <button
+                        disabled={working || dirty || saving}
+                        onClick={() => void manageTemplate()}
+                      >
+                        Detach from template
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      className="page-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        void manageTemplate(String(data.get("templateTitle")));
+                      }}
+                    >
+                      <label>
+                        Shared template name{" "}
+                        <input name="templateTitle" required maxLength={120} />
+                      </label>
+                      <button disabled={working || dirty || saving}>
+                        Create and link template
+                      </button>
+                    </form>
+                  )}
+                </details>
+              )}
+            </>
+          ) : (
+            <p>You can preview saved pages.</p>
+          )
         ) : (
           <section aria-label="Release history" className="release-list">
             {workspace.releases.length === 0 ? (
@@ -460,14 +696,14 @@ export default function WorkspaceApp({
                   </time>
                   {workspace.live_release === release.id ? (
                     <small>Live</small>
-                  ) : (
+                  ) : canPublish ? (
                     <button
                       disabled={working}
                       onClick={() => rollback(release)}
                     >
                       Activate release
                     </button>
-                  )}
+                  ) : null}
                 </div>
               ))
             )}
@@ -479,9 +715,11 @@ export default function WorkspaceApp({
       </div>
       {page && (
         <Editor
-          key={page.id + ":" + editorKey}
+          key={page.id + ":" + editorKey + ":" + workspace.role}
           managed={{
             title: page.title,
+            shared: Boolean(page.shared_template_id),
+            readOnly: !canEdit,
             document: page.document,
             save,
             dirty: setDirty,

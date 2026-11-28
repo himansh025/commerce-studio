@@ -10,11 +10,14 @@ type BasePage = {
   slug: string;
   title: string;
   template: "sample" | "hero" | "blank";
+  shared_template_id?: string | null;
 };
 export type PageSummary = BasePage & { id: string; revision: string };
 export type PageDraft = PageSummary & { document: Document };
+export type SharedTemplate = { id: string; title: string };
 type WorkspaceState = { generation: number; live_release: string | null };
-const columns = "p.id,p.slug,p.title,p.template,p.latest_revision AS revision";
+const columns =
+  "p.id,p.slug,p.title,p.template,p.shared_template_id,p.latest_revision AS revision";
 
 async function lock(client: PoolClient, workspace: string) {
   const { rows } = await client.query<WorkspaceState>(
@@ -30,7 +33,7 @@ export async function createPageIn(
   workspace: string,
   input: BasePage,
 ) {
-  const document: Document =
+  let document: Document =
     input.template === "sample"
       ? createSample()
       : {
@@ -48,11 +51,28 @@ export async function createPageIn(
             ],
           },
         };
+  if (input.shared_template_id) {
+    const result = await client.query<{ document: Document }>(
+      "SELECT document FROM shared_template WHERE workspace_id=$1 AND id=$2",
+      [workspace, input.shared_template_id],
+    );
+    if (!result.rows[0])
+      throw new StudioError(404, "Shared template not found");
+    document = result.rows[0].document;
+  }
   const id = randomUUID(),
     revision = randomUUID();
   await client.query(
-    "INSERT INTO page(workspace_id,id,slug,title,template,latest_revision) VALUES ($1,$2,$3,$4,$5,$6)",
-    [workspace, id, input.slug, input.title, input.template, revision],
+    "INSERT INTO page(workspace_id,id,slug,title,template,latest_revision,shared_template_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    [
+      workspace,
+      id,
+      input.slug,
+      input.title,
+      input.template,
+      revision,
+      input.shared_template_id ?? null,
+    ],
   );
   await client.query(
     "INSERT INTO draft_revision(workspace_id,page_id,id,document) VALUES ($1,$2,$3,$4)",
@@ -90,6 +110,7 @@ export async function getPage(workspace: string, id: string) {
 export async function listWorkspace(workspace: string): Promise<
   WorkspaceState & {
     pages: PageSummary[];
+    templates: SharedTemplate[];
     releases: { id: string; created_at: string }[];
   }
 > {
@@ -98,6 +119,7 @@ export async function listWorkspace(workspace: string): Promise<
   } = await pool().query<
     WorkspaceState & {
       pages: PageSummary[];
+      templates: SharedTemplate[];
       releases: { id: string; created_at: string }[];
     }
   >(
@@ -106,6 +128,8 @@ export async function listWorkspace(workspace: string): Promise<
       coalesce((SELECT jsonb_agg(to_jsonb(list)) FROM (
         SELECT ${columns} FROM page p WHERE p.workspace_id=w.id AND p.archived_at IS NULL ORDER BY p.slug
       ) list),'[]') AS pages,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'title',t.title) ORDER BY t.title)
+        FROM shared_template t WHERE t.workspace_id=w.id),'[]') AS templates,
       coalesce((SELECT jsonb_agg(to_jsonb(history)) FROM (
         SELECT id,created_at FROM release WHERE workspace_id=w.id ORDER BY created_at DESC,id LIMIT 20
       ) history),'[]') AS releases
@@ -130,8 +154,11 @@ export async function saveDraft(
     await lock(client, workspace);
     const {
       rows: [page],
-    } = await client.query<{ latest_revision: string }>(
-      "SELECT latest_revision FROM page WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL",
+    } = await client.query<{
+      latest_revision: string;
+      shared_template_id: string | null;
+    }>(
+      "SELECT latest_revision,shared_template_id FROM page WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL",
       [workspace, id],
     );
     if (!page) throw new StudioError(404, "Page not found");
@@ -140,16 +167,32 @@ export async function saveDraft(
         409,
         "This draft changed elsewhere. Copy any unsaved edits before reloading.",
       );
-    const revision = randomUUID();
-    await client.query(
-      "INSERT INTO draft_revision(workspace_id,page_id,id,document) VALUES ($1,$2,$3,$4)",
-      [workspace, id, revision, result.document],
+    if (page.shared_template_id) {
+      await client.query(
+        "UPDATE shared_template SET document=$3 WHERE workspace_id=$1 AND id=$2",
+        [workspace, page.shared_template_id, result.document],
+      );
+    }
+    const { rows: updates } = await client.query<{
+      id: string;
+      revision: string;
+    }>(
+      `
+      WITH new_drafts AS (
+        INSERT INTO draft_revision(workspace_id,page_id,id,document)
+        SELECT workspace_id,id,gen_random_uuid(),$4 FROM page
+        WHERE workspace_id=$1 AND (id=$2 OR shared_template_id=$3) AND archived_at IS NULL
+        RETURNING workspace_id,page_id,id
+      )
+      UPDATE page p SET latest_revision=d.id FROM new_drafts d
+      WHERE p.workspace_id=d.workspace_id AND p.id=d.page_id
+      RETURNING p.id,d.id AS revision
+    `,
+      [workspace, id, page.shared_template_id, result.document],
     );
-    await client.query(
-      "UPDATE page SET latest_revision=$3 WHERE workspace_id=$1 AND id=$2",
-      [workspace, id, revision],
-    );
-    return { revision };
+    const revision = updates.find((item) => item.id === id)?.revision;
+    if (!revision) throw new Error("Saved page revision was not returned");
+    return { revision, updates };
   });
 }
 
@@ -295,4 +338,92 @@ export async function updatePage(
       throw new StudioError(409, "A page already uses that slug");
     throw error;
   }
+}
+
+export async function shareTemplate(
+  workspace: string,
+  id: string,
+  expected: string,
+  title: string,
+) {
+  try {
+    return await transaction(async (client) => {
+      await lock(client, workspace);
+      const {
+        rows: [page],
+      } = await client.query<{
+        latest_revision: string;
+        shared_template_id: string | null;
+      }>(
+        `
+        SELECT latest_revision,shared_template_id FROM page WHERE workspace_id=$1 AND id=$2 AND archived_at IS NULL
+      `,
+        [workspace, id],
+      );
+      if (!page) throw new StudioError(404, "Page not found");
+      if (page.latest_revision !== expected || page.shared_template_id)
+        throw new StudioError(
+          409,
+          "Reload an unlinked page before creating a shared template",
+        );
+      const {
+        rows: [template],
+      } = await client.query<SharedTemplate>(
+        `
+        INSERT INTO shared_template(workspace_id,title,document)
+        SELECT workspace_id,$4,document FROM draft_revision WHERE workspace_id=$1 AND page_id=$2 AND id=$3
+        RETURNING id,title
+      `,
+        [workspace, id, expected, title],
+      );
+      await relinkTemplate(client, workspace, id, expected, template!.id);
+      return template;
+    });
+  } catch (error) {
+    if (uniqueConflict(error))
+      throw new StudioError(409, "A template already uses that title");
+    throw error;
+  }
+}
+
+export async function detachTemplate(
+  workspace: string,
+  id: string,
+  expected: string,
+) {
+  await transaction(async (client) => {
+    await lock(client, workspace);
+    const result = await client.query(
+      `
+      SELECT 1 FROM page WHERE workspace_id=$1 AND id=$2 AND latest_revision=$3 AND shared_template_id IS NOT NULL AND archived_at IS NULL
+    `,
+      [workspace, id, expected],
+    );
+    if (!result.rowCount)
+      throw new StudioError(409, "Reload the linked page before detaching it");
+    await relinkTemplate(client, workspace, id, expected, null);
+  });
+}
+
+async function relinkTemplate(
+  client: PoolClient,
+  workspace: string,
+  id: string,
+  expected: string,
+  template: string | null,
+) {
+  const revision = randomUUID();
+  await client.query(
+    `
+    INSERT INTO draft_revision(workspace_id,page_id,id,document)
+    SELECT workspace_id,page_id,$4,document FROM draft_revision WHERE workspace_id=$1 AND page_id=$2 AND id=$3
+  `,
+    [workspace, id, expected, revision],
+  );
+  await client.query(
+    `
+    UPDATE page SET latest_revision=$3,shared_template_id=$4 WHERE workspace_id=$1 AND id=$2
+  `,
+    [workspace, id, revision, template],
+  );
 }
