@@ -96,3 +96,19 @@ test("renders content sections with named slots and native disclosure semantics"
   assert.doesNotMatch(html, /<details[^>]* open>/);
   assert.match(renderStorefront(sample, { editor: true }), /<details[^>]* open>/);
 });
+
+test("catalog renders semantic size tables, specifications and authored quotes", () => {
+  const sample = createSample();
+  const specs = instantiatePreset("specifications", 1);
+  specs.settings.rows = [{ label: "Material", value: "<script>cotton</script>" }];
+  const sizes = instantiatePreset("size-guide", 1);
+  sizes.settings.rows = [{ label: "M", chest: "90", waist: "74" }];
+  const quotes = instantiatePreset("testimonials", 1);
+  quotes.settings.entries = [{ quote: "Merchant-provided quotation", author: "Customer" }];
+  sample.regions.body.push(specs, sizes, quotes);
+  const html = renderStorefront(sample);
+  assert.match(html, /<dt>Material<\/dt><dd>&lt;script&gt;cotton/);
+  assert.match(html, /<th scope="row">M<\/th>/);
+  assert.match(html, /<blockquote>Merchant-provided quotation<\/blockquote>/);
+  assert.doesNotMatch(html, /<script>/);
+});
