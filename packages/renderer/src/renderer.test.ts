@@ -173,3 +173,5 @@ test("interactive components render deterministic time and safe modal content", 
  assert.match(renderStorefront(doc,{now:Date.parse("2030-01-03T00:00:00.000Z")}),/Offer ended/);
  assert.doesNotMatch(renderStorefront(doc,{editor:true}),/<script>/);
 });
+
+test("commerce fixture previews never leak sample products into an unconfigured public store",()=>{const doc=createSample();doc.regions.body.push(instantiatePreset("product-grid",1),instantiatePreset("featured-product",1),instantiatePreset("collection-grid",1));const preview=renderStorefront(doc,{editor:true});assert.match(preview,/Sample daypack/);assert.match(preview,/\$79\.00/);assert.match(preview,/disabled type="button"/);assert.doesNotMatch(renderStorefront(doc),/Sample daypack/);});
