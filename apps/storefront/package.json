@@ -1,0 +1,12 @@
+{
+  "name": "@commerce-studio/storefront",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3001",
+    "start": "next start --port 3001",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": { "next": "16.4.6", "react": "19.3.1", "react-dom": "19.3.1" },
+  "devDependencies": { "@types/react": "19.3.3", "@types/react-dom": "19.3.0" }
+}
