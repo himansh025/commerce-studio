@@ -21,6 +21,7 @@ const content = [
   "badge",
   "icon",
   "image",
+  "accordion",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -86,6 +87,56 @@ export const registry: Registry = new Map<string, Definition>([
       },
       responsive: ["width", "flow"],
       slots: { body: { accepts: content, min: 0, max: 50 } },
+    },
+  ],
+  [
+    "image-with-text",
+    {
+      kind: "section",
+      version: 1,
+      regions: ["body"],
+      settings: {
+        mediaSide: z.enum(["start", "end"]),
+        ratio: z.enum(["1:1", "4:3", "16:9"]),
+      },
+      responsive: ["ratio"],
+      slots: {
+        content: { accepts: content, min: 1, max: 12 },
+        media: { accepts: ["image"], min: 1, max: 1 },
+      },
+    },
+  ],
+  [
+    "gallery",
+    {
+      kind: "section",
+      version: 1,
+      regions: ["body"],
+      settings: {
+        columns: z.number().int().min(1).max(4),
+        gap: z.number().int().min(0).max(64),
+      },
+      responsive: ["columns", "gap"],
+      slots: { media: { accepts: ["image"], min: 1, max: 24 } },
+    },
+  ],
+  [
+    "faq",
+    {
+      kind: "section",
+      version: 1,
+      regions: ["body"],
+      settings: { heading: z.string().max(250) },
+      slots: { entries: { accepts: ["accordion"], min: 1, max: 20 } },
+    },
+  ],
+  [
+    "accordion",
+    {
+      kind: "block",
+      version: 1,
+      settings: { label: z.string().max(250), defaultOpen: z.boolean() },
+      slots: { body: { accepts: content, min: 1, max: 12 } },
     },
   ],
   ["group", containerDefinition],
@@ -283,7 +334,39 @@ const hero = blueprint(
 );
 hero.responsive.mobile = { minHeight: 320 };
 
+const presetImage = () => blueprint("image", {
+  asset: "6d2822a9-2c12-4c55-9465-d7889f6bc989",
+  alt: "Mountain peaks under clouds",
+  fit: "cover",
+  ratio: "4:3",
+});
+const gallery = blueprint("gallery", { columns: 3, gap: 16 }, { media: [presetImage()] });
+gallery.responsive = { mobile: { columns: 2 }, tablet: { columns: 3 }, desktop: { columns: 4 } };
 const presets = [
+  {
+    id: "image-with-text",
+    version: 1,
+    root: blueprint("image-with-text", { mediaSide: "start", ratio: "4:3" }, {
+      media: [presetImage()],
+      content: [
+        blueprint("heading", { text: "Made for everyday adventures", level: 2, scale: "heading" }),
+        blueprint("paragraph", { text: "Explore thoughtful designs for your next journey.", alignment: "start" }),
+        blueprint("button", { label: "Learn more", href: null, style: "primary", newTab: false }),
+      ],
+    }),
+  },
+  { id: "gallery", version: 1, root: gallery },
+  {
+    id: "faq",
+    version: 1,
+    root: blueprint("faq", { heading: "Frequently asked questions" }, {
+      entries: [
+        blueprint("accordion", { label: "Add a question", defaultOpen: false }, {
+          body: [blueprint("paragraph", { text: "Add your answer here.", alignment: "start" })],
+        }),
+      ],
+    }),
+  },
   {
     id: "announcement",
     version: 1,

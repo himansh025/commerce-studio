@@ -4,7 +4,7 @@ Commerce Studio is an independent, multi-tenant visual commerce builder. Merchan
 
 Studio opens an editable sample page. Add sections and nested blocks, edit content and layout, reorder through the layer tree, and preview desktop, tablet and mobile widths. Save draft stores the page in the current browser.
 
-The editor currently supports **Hero**, **Custom layout**, **Announcement**, and **Promotional banner** sections. Content slots accept Heading, Text, Button, Link, Group, Row, Column, Grid, Spacer, Divider, Badge, Icon, and Image blocks. The Image block uses the bundled sample reference. The larger documentation catalog describes planned components.
+The editor currently supports **Hero**, **Custom layout**, **Announcement**, **Promotional banner**, **Image with text**, **Gallery**, and **FAQ** sections. Content slots accept Heading, Text, Button, Link, Group, Row, Column, Grid, Spacer, Divider, Badge, Icon, Image and Accordion blocks. The Image block uses the bundled sample reference. The larger documentation catalog describes planned components.
 
 In **Sections**, add a section or select one in the layer tree. Use **Add block inside** in the inspector or the plus control beside a container. Select a component in the tree or click it in the canvas to edit its settings. The Hero height control edits the active preview breakpoint. To make a Button navigate, enter its destination and apply the link. Links are active in Preview and on the storefront.
 
@@ -68,3 +68,7 @@ Select an Image block to edit its fit, aspect ratio and horizontal/vertical foca
 ### Canvas drag and drop (incremental implementation)
 
 Editor nodes can be dragged directly in the same-origin edit canvas, and layer handles can target the canvas. Drop indicators distinguish before/after in row, column and grid layouts and an inside zone for compatible containers. Sidebar rows use before/after; the plus control accepts inside drops. A shared move operation validates the entire resulting tree before history changes; missing targets, incompatible slots and cycles leave the source intact. This uses native desktop drag events in the existing script-disabled iframe, not the future dedicated-origin pointer bridge. Touch, palette dragging, auto-scroll, keyboard target navigation and browser verification remain pending.
+
+### Content sections
+
+Image with text provides independent content and image slots, an editable media position and per-device aspect ratio. Gallery exposes responsive column count and gap; add images through its media slot. FAQ seeds an Accordion with a nested text answer; add entries, edit questions and configure whether each opens by default. Edit mode opens disclosures for child editing; preview/storefront use native details/summary behavior. Media slots currently accept images only (video ingestion remains pending); the bundled sample asset is used until the media library exists. The full theme and commerce catalog is not implemented by these additions.

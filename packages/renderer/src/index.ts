@@ -165,6 +165,17 @@ function renderNode(node: Node, options: Options): string {
           : 0;
       return `<section class="hero${node.type === "promotional-banner" ? " promo promo-" + (settings.width === "full" ? "full" : "contained") : ""}" ${attributes}>${image}<div class="overlay" style="opacity:${opacity}"></div><div class="hero-content">${children}</div></section>`;
     }
+    case "image-with-text": {
+      const media = (node.slots.media ?? []).map(child => renderNode(child, options)).join("");
+      const copy = (node.slots.content ?? []).map(child => renderNode(child, options)).join("");
+      return `<section class="split-section ${settings.mediaSide === "end" ? "media-end" : ""}" ${attributes}><div class="split-media">${media}</div><div class="split-copy">${copy}</div></section>`;
+    }
+    case "gallery":
+      return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
+    case "faq":
+      return `<section class="faq-section" ${attributes}><h2>${escape(settings.heading)}</h2>${children}</section>`;
+    case "accordion":
+      return `<details class="disclosure" ${attributes}${settings.defaultOpen || options.editor ? " open" : ""}><summary>${escape(settings.label)}</summary><div class="disclosure-body">${children}</div></details>`;
     case "custom-layout":
       return `<section class="custom ${settings.width === "full" ? "" : "contained"}" ${attributes}>${children || (options.editor ? '<span class="empty-layout">Empty layout. Add a block to get started.</span>' : "")}</section>`;
     case "row":
@@ -255,6 +266,13 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .spacer{min-height:var(--spacing);min-width:0}.divider{width:100%;height:var(--thickness);flex-shrink:0;background:currentColor;opacity:.45}.divider.vertical{width:var(--thickness);height:auto;min-height:32px;align-self:stretch}
 .glyph-icon{font-size:var(--icon-size);line-height:1}.badge{font-weight:650;padding:4px 9px;border-radius:999px;background:#eaf4c8;color:#213026;overflow-wrap:anywhere}.badge-neutral{background:#f2f0ed}.badge-success{background:#d8f4e6}.plain-link{text-decoration:underline;overflow-wrap:anywhere}
 .empty-layout{padding:14px;border:1px dashed #8c859d;border-radius:5px}
+ .split-section,.gallery-section,.faq-section{max-width:1200px;margin-inline:auto;padding:clamp(20px,5vw,64px)}
+.split-section{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;--split-ratio:var(--media-ratio)}
+.split-media,.split-copy{min-width:0}.split-media .image{aspect-ratio:var(--split-ratio)}.split-copy{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.split-copy h2,.faq-section h2{font-size:clamp(24px,4vw,48px);line-height:1.12}
+.gallery-section{display:grid;grid-template-columns:repeat(var(--grid-count),minmax(0,1fr));gap:var(--gap);align-items:start}.gallery-section>*{min-width:0}
+.faq-section{display:grid;gap:12px;max-width:900px}.disclosure{border-bottom:1px solid #d3d5cd;width:100%}.disclosure summary{cursor:pointer;font-weight:650;padding:16px 0;overflow-wrap:anywhere}.disclosure-body{display:flex;flex-direction:column;gap:12px;padding:0 0 16px}
+@media(min-width:640px){.split-section{grid-template-columns:repeat(2,minmax(0,1fr))}.split-section.media-end>.split-media{grid-column:2;grid-row:1}.split-section.media-end>.split-copy{grid-column:1;grid-row:1}}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
