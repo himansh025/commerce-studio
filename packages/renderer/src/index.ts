@@ -170,6 +170,50 @@ function renderNode(node: Node, options: Options): string {
       const copy = (node.slots.content ?? []).map(child => renderNode(child, options)).join("");
       return `<section class="split-section ${settings.mediaSide === "end" ? "media-end" : ""}" ${attributes}><div class="split-media">${media}</div><div class="split-copy">${copy}</div></section>`;
     }
+    case "testimonials": {
+      const entries = Array.isArray(settings.entries) ? settings.entries : [];
+      const quotes = entries.map(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item) || typeof item.quote !== "string" || !item.quote.trim()) return "";
+        return `<figure class="quote-card"><blockquote>${escape(item.quote)}</blockquote>${item.author ? `<figcaption>${escape(item.author)}</figcaption>` : ""}</figure>`;
+      }).join("");
+      return quotes || options.editor ? `<section class="testimonials catalog-section" aria-label="Testimonials" ${attributes}>${quotes || '<p>Add an authentic customer quotation in Settings.</p>'}</section>` : "";
+    }
+    case "review":
+      return typeof settings.quote === "string" && settings.quote.trim() ? `<figure class="quote-card" ${attributes}><blockquote>${escape(settings.quote)}</blockquote>${settings.author ? `<figcaption>${escape(settings.author)}</figcaption>` : ""}</figure>` : options.editor ? `<div class="empty-layout" ${attributes}>Add a customer quotation</div>` : "";
+    case "specifications": {
+      const rows = Array.isArray(settings.rows) ? settings.rows : [];
+      const pairs = rows.map(item => item && typeof item === "object" && !Array.isArray(item) && item.label ? `<dt>${escape(item.label)}</dt><dd>${escape(item.value)}</dd>` : "").join("");
+      return pairs || options.editor ? `<section class="catalog-section" ${attributes}><h2>Specifications</h2><dl class="spec-list">${pairs}</dl>${!pairs ? "<p>Add specification rows in Settings.</p>" : ""}</section>` : "";
+    }
+    case "size-guide": {
+      const rows = Array.isArray(settings.rows) ? settings.rows : [];
+      const unit = settings.unit === "in" ? "in" : "cm";
+      const cells = rows.map(item => item && typeof item === "object" && !Array.isArray(item) && item.label ? `<tr><th scope="row">${escape(item.label)}</th><td>${escape(item.chest)}</td><td>${escape(item.waist)}</td></tr>` : "").join("");
+      return cells || options.editor ? `<section class="catalog-section" ${attributes}><h2>Size guide</h2><div class="table-scroll" tabindex="0" role="region" aria-label="Size guide"><table class="size-table"><caption>Measurements (${unit})</caption><thead><tr><th scope="col">Size</th><th scope="col">Chest</th><th scope="col">Waist</th></tr></thead><tbody>${cells}</tbody></table></div></section>` : "";
+    }
+    case "logo-list":
+      return children || options.editor ? `<section class="catalog-section logo-list" aria-label="Logos" ${attributes}>${children}</section>` : "";
+    case "button-group":
+      return `<div class="button-group" ${attributes}>${children}</div>`;
+    case "icon-button": {
+      const glyph = settings.icon === "heart" ? "♥" : settings.icon === "star" ? "★" : settings.icon === "check" ? "✓" : "→";
+      const url = safeLink(settings.href);
+      const label = escape(settings.label) || "Details";
+      const icon = `<span aria-hidden="true">${glyph}</span>`;
+      return url && !options.editor ? `<a class="icon-button" ${attributes} href="${escape(url)}" aria-label="${label}">${icon}</a>` : options.editor ? `<span class="icon-button" ${attributes} title="${label}">${icon}</span>` : "";
+    }
+    case "social-icons": {
+      const channels = Array.isArray(settings.channels) ? settings.channels : [];
+      const links = channels.map(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+        const url = safeLink(item.url);
+        const label = escape(item.channel);
+        if (!url?.startsWith("https:") || !label) return "";
+        const initials = label === "YouTube" ? "▶" : label === "Instagram" ? "◎" : label.slice(0, 1);
+        return options.editor ? `<span title="${label}">${initials}</span>` : `<a href="${escape(url)}" aria-label="${label}">${initials}</a>`;
+      }).join("");
+      return links || options.editor ? `<div class="social-icons" ${attributes} aria-label="Social links">${links || "Add social links in Settings"}</div>` : "";
+    }
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -273,6 +317,18 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .gallery-section{display:grid;grid-template-columns:repeat(var(--grid-count),minmax(0,1fr));gap:var(--gap);align-items:start}.gallery-section>*{min-width:0}
 .faq-section{display:grid;gap:12px;max-width:900px}.disclosure{border-bottom:1px solid #d3d5cd;width:100%}.disclosure summary{cursor:pointer;font-weight:650;padding:16px 0;overflow-wrap:anywhere}.disclosure-body{display:flex;flex-direction:column;gap:12px;padding:0 0 16px}
 @media(min-width:640px){.split-section{grid-template-columns:repeat(2,minmax(0,1fr))}.split-section.media-end>.split-media{grid-column:2;grid-row:1}.split-section.media-end>.split-copy{grid-column:1;grid-row:1}}
+.catalog-section{max-width:1200px;margin-inline:auto;padding:clamp(20px,5vw,64px);min-width:0}
+.catalog-section h2{font-size:clamp(24px,4vw,48px);margin-bottom:20px}
+.testimonials,.logo-list{display:grid;grid-template-columns:repeat(var(--grid-count),minmax(0,1fr));gap:var(--gap)}
+.quote-card{margin:0;padding:24px;background:#eeeee7;border-radius:8px;color:#1c2924;min-width:0;overflow-wrap:anywhere}
+.quote-card blockquote{margin:0;white-space:pre-line;font-size:1.1em}.quote-card figcaption{margin-top:12px;font-weight:650}
+.logo-list .image{object-fit:contain;max-height:120px}
+.spec-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);margin:0;gap:1px;background:#d3d5cd;overflow-wrap:anywhere}
+.spec-list dt,.spec-list dd{margin:0;background:#f7f6f2;padding:12px}.spec-list dt{font-weight:650}
+.table-scroll{overflow-x:auto;max-width:100%}.size-table{width:100%;border-collapse:collapse;text-align:start}.size-table caption{text-align:start;padding:8px}.size-table th,.size-table td{padding:10px;border:1px solid #d3d5cd;text-align:start;overflow-wrap:anywhere}
+.button-group,.social-icons{display:flex;flex-wrap:wrap;gap:var(--gap);align-items:center;justify-content:var(--align);min-width:0}
+.icon-button,.social-icons a,.social-icons span{display:inline-grid;place-items:center;min-width:44px;min-height:44px;background:#eaf4c8;color:#213026;border-radius:50%;text-decoration:none;font-weight:700}
+.social-icons a,.social-icons span{font-size:var(--icon-size)}.icon-button{font-size:22px}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
