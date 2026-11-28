@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSample, renderStorefront } from "./index.ts";
+import { createSample, renderStorefront, sampleAsset } from "./index.ts";
 
 test("renders a sample and keeps the editing outline out of storefront output", () => {
   const sample = createSample();
@@ -54,4 +54,25 @@ test("renders decorative and layout blocks with semantic markup", () => {
   assert.match(html, /role="separator" aria-orientation="vertical"/);
   assert.match(html, /New &lt;item&gt;/);
   assert.match(html, /<a class="plain-link"/);
+});
+
+test("renders responsive image ratios, fit and focal points without stretching", () => {
+  const sample = createSample();
+  const group = sample.regions.body[0]!.slots.foreground![0]!;
+  group.slots.children = [{
+    ...group.slots.children![0]!,
+    type: "image",
+    settings: { asset: sampleAsset, alt: "Mountains", ratio: "3:4", fit: "contain", focalX: 20, focalY: 70 },
+    responsive: { desktop: { ratio: "16:9", fit: "cover", focalX: 80 } },
+  }];
+  const html = renderStorefront(sample);
+  assert.match(html, /--image-ratio0:3 \/ 4;--image-fit0:contain;--image-x0:20%;--image-y0:70%/);
+  assert.match(html, /--image-ratio2:16 \/ 9;--image-fit2:cover;--image-x2:80%;--image-y2:70%/);
+  assert.match(html, /object-fit:var\(--media-fit\)/);
+  const image = group.slots.children![0]!;
+  image.responsive = {};
+  image.settings.fit = "original";
+  assert.match(renderStorefront(sample), /--image-ratio0:auto/);
+  image.settings.fit = "smart";
+  assert.match(renderStorefront(sample), /--image-ratio0:3 \/ 4;--image-fit0:contain/);
 });
