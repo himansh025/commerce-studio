@@ -29,6 +29,9 @@ const content = [
   "rich-text",
   "marquee",
   "tabs",
+  "countdown",
+  "popup",
+  "tooltip",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -291,6 +294,19 @@ export const registry: Registry = new Map<string, Definition>([
     kind: "block", version: 1, settings: { title: z.string().max(250) },
     slots: { body: { accepts: content.filter(type => type !== "tab-panel" && type !== "tabs"), min: 1, max: 12 } },
   }],
+  ["countdown", {
+    kind: "block", version: 1,
+    settings: { endsAt: z.iso.datetime().nullable(), finishedText: z.string().max(250) },
+  }],
+  ["popup", {
+    kind: "block", version: 1,
+    settings: { label: z.string().max(250) },
+    slots: { panel: { accepts: content, min: 1, max: 8 } },
+  }],
+  ["tooltip", {
+    kind: "block", version: 1,
+    settings: { label: z.string().max(250), text: z.string().max(160) },
+  }],
   ["group", containerDefinition],
   ["row", containerDefinition],
   ["column", containerDefinition],
@@ -522,6 +538,9 @@ const headerPreset = () => blueprint("header", { brand: "Your store", logo: null
 const footerPreset = (extras: Blueprint[] = []) => blueprint("footer", { brand: "Your store", copyright: "", links: [], legalLinks: [] }, { extras });
 const tabPanel = (title: string) => blueprint("tab-panel", {title}, {body: [copyBlock("Add your content here.")]});
 const presets = [
+  layoutPreset("countdown", [titleBlock("Limited-time offer"), blueprint("countdown", {endsAt: null, finishedText: "Offer ended"}), actionBlock("Explore")]),
+  layoutPreset("popup-content", [blueprint("popup", {label: "More information"}, {panel: [copyBlock("Add your information here.")]})]),
+  layoutPreset("tooltip-content", [titleBlock("Helpful information"), blueprint("tooltip", {label: "More info", text: "Add helpful information here."})]),
   layoutPreset("tabs", [blueprint("tabs", {}, {panels: [tabPanel("Overview"), tabPanel("Details")]})]),
   layoutPreset("collapsible-content", [blueprint("accordion", {label: "Read more", defaultOpen: true}, {body: [copyBlock("Add your content here.")]})]),
   { id: "header", version: 1, root: headerPreset() },

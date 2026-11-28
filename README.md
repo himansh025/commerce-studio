@@ -88,3 +88,7 @@ The section picker targets Header, Body or Footer according to the registry. Hea
 ### Nested tabbed content
 
 Tabs and Tab panel are independently editable nested blocks. The Tabs and Collapsible content presets are available in the picker. Native radio controls provide keyboard navigation and visible focus; the final ARIA tabs pattern remains pending.
+
+### Interactive catalog
+
+Countdown, Popup and Tooltip blocks and three new presets are implemented. Countdown uses an ISO UTC deadline with server-rendered initial values and a small trusted storefront runtime. Popup uses native modal dialogs with nested content; tooltip uses focus/hover and Escape dismissal. No merchant-authored JavaScript is evaluated. Edit mode remains script-free; sandboxed preview currently shows static countdown values and cannot open modal dialogs. Production browser testing and script policy review are required. Forms, media ingestion and commerce adapter components remain pending.

@@ -58,6 +58,9 @@ const names: Record<string, string> = {
   footer: "Footer",
   tabs: "Tabs",
   "tab-panel": "Tab panel",
+  countdown: "Countdown",
+  popup: "Popup",
+  tooltip: "Tooltip",
 };
 function presetLabel(id: string, type: string) {
   if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
@@ -116,6 +119,9 @@ function block(type: string): Node {
     "rich-text": { body: parseRichText("Add formatted text here.") },
     tabs: {},
     "tab-panel": {title: "New tab"},
+    countdown: { endsAt: null, finishedText: "Offer ended" },
+    popup: { label: "More information" },
+    tooltip: { label: "More info", text: "Helpful information" },
     marquee: { messages: ["New arrivals"], rate: 30, pause: true },
     image: {
       asset: sampleAsset,
@@ -137,7 +143,7 @@ function block(type: string): Node {
     slots: Object.fromEntries(
       Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
         name,
-        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : [],
+        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : type === "popup" && name === "panel" ? [block("paragraph")] : [],
       ]),
     ),
   };
@@ -813,6 +819,21 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {node.type === "tab-panel" && textField("title", "Tab title")}
+                {node.type === "countdown" && (
+                  <>
+                    <label>End date and time (UTC)
+                      <input type="datetime-local" value={typeof node.settings.endsAt === "string" ? node.settings.endsAt.slice(0,16) : ""} onChange={event => update("endsAt", event.target.value ? new Date(event.target.value + ":00Z").toISOString() : null)} />
+                    </label>
+                    {textField("finishedText", "Expired message")}
+                  </>
+                )}
+                {node.type === "popup" && textField("label", "Open dialog label")}
+                {node.type === "tooltip" && (
+                  <>
+                    {textField("label", "Trigger label")}
+                    <label>Tooltip text<textarea rows={3} maxLength={160} value={String(node.settings.text ?? "")} onChange={event => update("text", event.target.value)} /></label>
+                  </>
+                )}
                 {node.type === "slider" && (
                   <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
                 )}
