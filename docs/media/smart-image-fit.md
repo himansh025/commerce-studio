@@ -1,0 +1,3 @@
+# Smart Fit
+
+Inputs: source dimensions, target ratio, focal point, optional subject bounds, edge color samples. Keep original immutable. If ratios match, resize. If safe crop retains subject, crop around focal point. If edges are sufficiently uniform, contain with sampled matching background; otherwise offer adaptive ratio or manual crop. Do not stretch products. Optional AI extension is separately approved and stored as derivative; never silently change product appearance. Compare output at square, portrait and landscape sizes; test transparent PNG, complex scenery and multiple subjects. Thresholds must be tuned on representative fixtures.
