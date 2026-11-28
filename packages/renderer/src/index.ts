@@ -1,4 +1,4 @@
-import { createNodeId, instantiatePreset } from "@commerce-studio/registry";
+import { createNodeId, instantiatePreset, richBody } from "@commerce-studio/registry";
 import type { Document, Node } from "@commerce-studio/schema";
 
 export const sampleImage =
@@ -214,6 +214,47 @@ function renderNode(node: Node, options: Options): string {
       }).join("");
       return links || options.editor ? `<div class="social-icons" ${attributes} aria-label="Social links">${links || "Add social links in Settings"}</div>` : "";
     }
+    case "rich-text": {
+      const parsed = richBody.safeParse(settings.body);
+      if (!parsed.success) return "";
+      const inline = (runs: { text: string; strong?: boolean; em?: boolean; link?: string }[]) => runs.map(run => {
+        let text = escape(run.text);
+        if (run.strong) text = `<strong>${text}</strong>`;
+        if (run.em) text = `<em>${text}</em>`;
+        const href = safeLink(run.link);
+        if (href && !options.editor) text = `<a href="${escape(href)}">${text}</a>`;
+        return text;
+      }).join("");
+      const body = parsed.data.map(block => {
+        if (block.kind === "list") {
+          const tag = block.ordered ? "ol" : "ul";
+          return `<${tag}>${block.items.map(item => `<li>${inline(item)}</li>`).join("")}</${tag}>`;
+        }
+        const tag = block.kind === "heading" ? "h" + block.level : "p";
+        return `<${tag}>${inline(block.runs)}</${tag}>`;
+      }).join("");
+      return body || options.editor ? `<div class="rich-content" ${attributes}>${body || "Add rich text in Settings"}</div>` : "";
+    }
+    case "marquee": {
+      const messages = Array.isArray(settings.messages) ? settings.messages.filter((m): m is string => typeof m === "string" && Boolean(m.trim())) : [];
+      if (!messages.length) return "";
+      const rate = typeof settings.rate === "number" ? Math.max(10, Math.min(60, settings.rate)) : 30;
+      const duration = Math.max(8, Math.min(120, messages.reduce((sum, message) => sum + message.length * 8 + 48, 0) / rate));
+      const items = messages.map(message => `<span>${escape(message)}</span>`).join("");
+      const id = "pause-" + escape(node.id);
+      return `<div class="marquee-block${settings.pause ? " pause-hover" : ""}" ${attributes}><input class="marquee-pause" type="checkbox" id="${id}"${options.editor ? " checked" : ""}><label for="${id}">Pause scrolling</label><div class="marquee-window"><div class="marquee-track" style="--duration:${duration}s"><div class="marquee-items">${items}</div><div class="marquee-items duplicate" aria-hidden="true">${items}</div></div></div></div>`;
+    }
+    case "slider": {
+      const slides = (node.slots.slides ?? []).filter(slide => slide.enabled);
+      const slideId = (index: number) => "slide-" + escape(node.id) + "-" + index;
+      const cards = slides.map((slide, index) => {
+        const previous = index > 0 ? index - 1 : settings.loop ? slides.length - 1 : null;
+        const next = index < slides.length - 1 ? index + 1 : settings.loop ? 0 : null;
+        const controls = !options.editor && slides.length > 1 ? `<nav class="slide-controls" aria-label="Slide navigation">${previous === null ? "" : `<a href="#${slideId(previous)}" aria-label="Previous slide">←</a>`}<span>${index + 1} / ${slides.length}</span>${next === null ? "" : `<a href="#${slideId(next)}" aria-label="Next slide">→</a>`}</nav>` : "";
+        return `<div class="slide-card" id="${slideId(index)}">${renderNode(slide, options)}${controls}</div>`;
+      }).join("");
+      return `<section class="slider-section${options.editor ? " slider-edit" : ""}" aria-label="Slideshow" ${attributes}><div class="slide-track" tabindex="0" aria-label="Slides">${cards}</div></section>`;
+    }
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -329,6 +370,12 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .button-group,.social-icons{display:flex;flex-wrap:wrap;gap:var(--gap);align-items:center;justify-content:var(--align);min-width:0}
 .icon-button,.social-icons a,.social-icons span{display:inline-grid;place-items:center;min-width:44px;min-height:44px;background:#eaf4c8;color:#213026;border-radius:50%;text-decoration:none;font-weight:700}
 .social-icons a,.social-icons span{font-size:var(--icon-size)}.icon-button{font-size:22px}
+.rich-content{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.65}.rich-content>*+*{margin-top:12px}.rich-content h2,.rich-content h3{font-size:clamp(24px,4vw,44px);line-height:1.2}.rich-content a{text-decoration:underline}.rich-content ul,.rich-content ol{padding-inline-start:24px}
+.marquee-block{width:100%;min-width:0;color:inherit}.marquee-window{overflow:hidden;max-width:100%;padding:12px 0;border-block:1px solid #d3d5cd}.marquee-track{display:flex;width:max-content;animation:marquee-scroll var(--duration) linear infinite}.marquee-items{display:flex;flex-shrink:0;gap:48px;padding-inline-end:48px;align-items:center}.marquee-items span{font-weight:650;white-space:nowrap}.marquee-pause:checked~.marquee-window .marquee-track,.marquee-block:focus-within .marquee-track,.marquee-block.pause-hover:hover .marquee-track{animation-play-state:paused}
+@keyframes marquee-scroll{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.marquee-track{animation:none;width:100%}.marquee-items{flex-wrap:wrap;gap:16px;padding:0;flex-shrink:1}.marquee-items span{white-space:normal;overflow-wrap:anywhere}.marquee-items.duplicate{display:none}}
+.slider-section{padding:clamp(16px,4vw,48px);max-width:1200px;margin-inline:auto}.slide-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scroll-behavior:smooth}.slide-card{min-width:0;flex:0 0 100%;scroll-snap-align:start;padding:clamp(24px,5vw,64px);background:#eeeee7;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:260px}.slide-card .group{max-width:100%}.slide-controls{display:flex;align-items:center;justify-content:center;gap:16px}.slide-controls a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #8b958e;border-radius:50%;text-decoration:none}.slider-edit .slide-track{display:grid;overflow:visible}.slider-edit .slide-card{min-height:160px}
+@media(prefers-reduced-motion:reduce){.slide-track{scroll-behavior:auto}}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}

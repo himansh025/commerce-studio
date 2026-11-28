@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { instantiatePreset } from "@commerce-studio/registry";
+import { instantiatePreset, parseRichText } from "@commerce-studio/registry";
 import { createSample, renderStorefront, sampleAsset } from "./index.ts";
 
 test("renders a sample and keeps the editing outline out of storefront output", () => {
@@ -110,5 +110,23 @@ test("catalog renders semantic size tables, specifications and authored quotes",
   assert.match(html, /<dt>Material<\/dt><dd>&lt;script&gt;cotton/);
   assert.match(html, /<th scope="row">M<\/th>/);
   assert.match(html, /<blockquote>Merchant-provided quotation<\/blockquote>/);
+  assert.doesNotMatch(html, /<script>/);
+});
+
+test("rich content escapes raw HTML and slider navigation remains native", () => {
+  const sample = createSample();
+  const rich = instantiatePreset("rich-text", 1);
+  rich.slots.body![0]!.settings.body = parseRichText("## Heading\n**Bold** <script>unsafe</script>\n- List\n- [Read](https://example.com/)");
+  const slider = instantiatePreset("slider", 1);
+  const marquee = instantiatePreset("scrolling-marquee", 1);
+  sample.regions.body.push(rich, slider, marquee);
+  const html = renderStorefront(sample);
+  assert.match(html, /<strong>Bold<\/strong>/);
+  assert.match(html, /&lt;script&gt;unsafe&lt;\/script&gt;/);
+  assert.match(html, /<ul><li>List<\/li>/);
+  assert.match(html, /href="https:\/\/example.com\//);
+  assert.match(html, /aria-label="Next slide"/);
+  assert.match(html, /aria-hidden="true"[^>]*>/);
+  assert.match(html, /Pause scrolling/);
   assert.doesNotMatch(html, /<script>/);
 });

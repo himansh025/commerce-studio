@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { themeSchema, validateDocument } from "@commerce-studio/schema";
 import type { Document, Node } from "@commerce-studio/schema";
-import { instantiatePreset, moveNode, registry, sectionPresets } from "./index.ts";
+import { instantiatePreset, moveNode, registry, sectionPresets, parseRichText, formatRichText, richBody } from "./index.ts";
 
 const fixture = (root = instantiatePreset("hero-centered", 1)): Document => ({
   schemaVersion: 1,
@@ -210,4 +210,13 @@ test("catalog validates structured rows and rejects unsafe social links", () => 
   const social = fixture(instantiatePreset("social-links-content", 1));
   social.regions.body[0]!.slots.body![1]!.settings.channels = [{ channel: "Instagram", url: "javascript:alert(1)" }];
   assert.equal(validateDocument(social, registry).ok, false);
+});
+
+test("rich text parses safe structured content and rejects executable links and unknown AST nodes", () => {
+  const ast = parseRichText("## About\n**Bold** and *italic*\n- First\n- [Read](https://example.com/)");
+  assert.equal(ast.length, 3);
+  assert.deepEqual(parseRichText(formatRichText(ast)), ast);
+  assert.throws(() => parseRichText("[Unsafe](javascript:alert)"));
+  assert.equal(richBody.safeParse([{kind:"script", text:"bad"}]).success, false);
+  assert.ok(validateDocument(fixture(instantiatePreset("rich-text", 1)), registry).ok);
 });
