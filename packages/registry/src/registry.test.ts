@@ -178,3 +178,18 @@ test("invalid moves never delete nodes or mutate the source document", () => {
   assert.equal(moveNode(doc, heading!.id, "missing", "after").ok, false);
   assert.equal(JSON.stringify(doc), original);
 });
+
+test("content section presets preserve slots, fresh IDs and responsive configuration", () => {
+  for (const id of ["image-with-text", "gallery", "faq"]) {
+    const first = instantiatePreset(id, 1);
+    const second = instantiatePreset(id, 1);
+    assert.notEqual(first.id, second.id);
+    assert.ok(validateDocument(fixture(first), registry).ok);
+    assert.ok(validateDocument(fixture(second), registry).ok);
+    assert.ok(Object.values(first.slots).flat().length > 0);
+  }
+  const split = instantiatePreset("image-with-text", 1);
+  const media = split.slots.media!;
+  media.push({...media[0]!, id: crypto.randomUUID()});
+  assert.ok(errors(fixture(split)).some(issue => issue.code === "cardinality"));
+});

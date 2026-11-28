@@ -36,6 +36,10 @@ const names: Record<string, string> = {
   badge: "Badge",
   announcement: "Announcement",
   "promotional-banner": "Promotional banner",
+  "image-with-text": "Image with text",
+  gallery: "Gallery",
+  faq: "FAQ",
+  accordion: "Accordion",
 };
 const widths = { Desktop: 1440, Tablet: 768, Mobile: 390 } as const;
 type Device = keyof typeof widths;
@@ -82,6 +86,7 @@ function block(type: string): Node {
     link: { label: "Learn more", href: null },
     icon: { key: "star", size: 24, label: "" },
     badge: { text: "New", tone: "accent" },
+    accordion: { label: "Add a question", defaultOpen: false },
     image: {
       asset: sampleAsset,
       alt: "Mountain peaks under clouds",
@@ -100,7 +105,10 @@ function block(type: string): Node {
         : {},
     bindings: {},
     slots: Object.fromEntries(
-      Object.keys(registry.get(type)?.slots ?? {}).map((name) => [name, []]),
+      Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
+        name,
+        type === "accordion" && name === "body" ? [block("paragraph")] : [],
+      ]),
     ),
   };
 }
@@ -138,6 +146,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [saving, setSaving] = useState(false);
   const latest = useRef(document);
   const [target, setTarget] = useState("");
+  const [slotChoice, setSlotChoice] = useState<{ id: string; name: string } | null>(null);
   const [canvasWidth, setCanvasWidth] = useState(840);
   const canvas = useRef<HTMLDivElement>(null);
   const lastField = useRef("");
@@ -148,7 +157,9 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const node = selectedEntry?.node;
   const container =
     node && Object.keys(node.slots).length ? node : selectedEntry?.parent;
-  const destination = container && Object.keys(container.slots)[0];
+  const slotNames = container ? Object.keys(container.slots) : [];
+  const destination = container && slotChoice?.id === container.id && slotNames.includes(slotChoice.name)
+    ? slotChoice.name : slotNames[0];
   const allowed =
     (container &&
       destination &&
@@ -665,6 +676,15 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   >
                     <span>▧</span>Promotional banner<span>+</span>
                   </button>
+                  <button aria-label="Add Image with text section" onClick={() => addSection("image-with-text")}>
+                    <span>▥</span>Image with text<span>+</span>
+                  </button>
+                  <button aria-label="Add Gallery section" onClick={() => addSection("gallery")}>
+                    <span>▦</span>Gallery<span>+</span>
+                  </button>
+                  <button aria-label="Add FAQ section" onClick={() => addSection("faq")}>
+                    <span>☷</span>FAQ<span>+</span>
+                  </button>
                 </div>
               </>
             ) : (
@@ -674,6 +694,14 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     ? `Add to ${names[container.type]}`
                     : "Select a section or group"}
                 </div>
+                {container && slotNames.length > 1 && (
+                  <label>
+                    Block slot
+                    <select value={destination ?? ""} onChange={event => setSlotChoice({ id: container.id, name: event.target.value })}>
+                      {slotNames.map(name => <option value={name} key={name}>{name}</option>)}
+                    </select>
+                  </label>
+                )}
                 {allowed.map((type) => (
                   <button
                     key={type}
@@ -744,6 +772,56 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 )}
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
+                {node.type === "faq" && textField("heading", "Section heading")}
+                {node.type === "accordion" && (
+                  <>
+                    {textField("label", "Question")}
+                    <label>
+                      <input type="checkbox" checked={Boolean(node.settings.defaultOpen)}
+                        onChange={event => update("defaultOpen", event.target.checked)} />{" "}
+                      Open by default
+                    </label>
+                  </>
+                )}
+                {node.type === "image-with-text" && (
+                  <>
+                    <label>
+                      Media position
+                      <select value={String(node.settings.mediaSide ?? "start")}
+                        onChange={event => update("mediaSide", event.target.value)}>
+                        <option value="start">Start</option>
+                        <option value="end">End</option>
+                      </select>
+                    </label>
+                    <label>
+                      {device} media ratio
+                      <select value={String(responsiveSettings.ratio ?? "4:3")}
+                        onChange={event => update("ratio", event.target.value, scope)}>
+                        <option value="1:1">Square</option>
+                        <option value="4:3">4:3</option>
+                        <option value="16:9">16:9</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "gallery" && (
+                  <>
+                    <label>
+                      {device} gallery columns
+                      <select value={String(responsiveSettings.columns ?? 3)}
+                        onChange={event => update("columns", Number(event.target.value), scope)}>
+                        <option value="1">1</option><option value="2">2</option>
+                        <option value="3">3</option><option value="4">4</option>
+                      </select>
+                    </label>
+                    <label>
+                      {device} gallery gap
+                      <span className="setting-value">{Number(responsiveSettings.gap ?? 16)} px</span>
+                      <input type="range" min="0" max="64" value={Number(responsiveSettings.gap ?? 16)}
+                        onChange={event => update("gap", Number(event.target.value), scope)} />
+                    </label>
+                  </>
+                )}
                 {node.type === "heading" && (
                   <label>
                     Heading level

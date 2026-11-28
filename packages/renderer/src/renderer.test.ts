@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { instantiatePreset } from "@commerce-studio/registry";
 import { createSample, renderStorefront, sampleAsset } from "./index.ts";
 
 test("renders a sample and keeps the editing outline out of storefront output", () => {
@@ -75,4 +76,23 @@ test("renders responsive image ratios, fit and focal points without stretching",
   assert.match(renderStorefront(sample), /--image-ratio0:auto/);
   image.settings.fit = "smart";
   assert.match(renderStorefront(sample), /--image-ratio0:3 \/ 4;--image-fit0:contain/);
+});
+
+test("renders content sections with named slots and native disclosure semantics", () => {
+  const sample = createSample();
+  const split = instantiatePreset("image-with-text", 1);
+  split.settings.mediaSide = "end";
+  const gallery = instantiatePreset("gallery", 1);
+  const faq = instantiatePreset("faq", 1);
+  faq.slots.entries![0]!.settings.label = "<script>unsafe</script>";
+  sample.regions.body.push(split, gallery, faq);
+  const html = renderStorefront(sample);
+  assert.match(html, /class="split-section media-end"/);
+  assert.match(html, /class="split-media".*class="split-copy"/);
+  assert.match(html, /class="gallery-section"/);
+  assert.match(html, /<details class="disclosure"/);
+  assert.match(html, /<summary>&lt;script&gt;unsafe&lt;\/script&gt;<\/summary>/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.doesNotMatch(html, /<details[^>]* open>/);
+  assert.match(renderStorefront(sample, { editor: true }), /<details[^>]* open>/);
 });
