@@ -13,8 +13,8 @@ import {
   formatRichText,
 } from "@commerce-studio/registry";
 import type { DropPosition } from "@commerce-studio/registry";
-import { validateDocument } from "@commerce-studio/schema";
-import type { Document, Node } from "@commerce-studio/schema";
+import { defaultTheme, validateDocument } from "@commerce-studio/schema";
+import type { ColorScheme, Document, Node, Theme } from "@commerce-studio/schema";
 import {
   createSample,
   renderStorefront,
@@ -84,6 +84,17 @@ const names: Record<string, string> = {
   countdown: "Countdown",
   popup: "Popup",
   tooltip: "Tooltip",
+  video: "Video",
+  "video-section": "Video section",
+  form: "Form",
+  input: "Form input",
+  newsletter: "Newsletter",
+  "share-button": "Share button",
+  embed: "Embed",
+  "before-after": "Before & after",
+  map: "Store map",
+  "blog-posts": "Blog posts",
+  "parallax-hero": "Parallax hero",
 };
 function presetLabel(id: string, type: string) {
   if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
@@ -122,16 +133,16 @@ function locate(document: Document, id: string): Entry | undefined {
 
 function block(type: string): Node {
   const defaults: Record<string, Node["settings"]> = {
-    heading: { text: "New heading", level: 2 },
-    paragraph: { text: "Add your text here." },
-    button: { label: "Learn more", href: null, style: "primary" },
+    heading: { text: "New heading", level: 2, scale: "heading" },
+    paragraph: { text: "Add your text here.", alignment: "start" },
+    button: { label: "Learn more", href: null, style: "primary", newTab: false },
     group: { flow: "column", gap: 16, alignment: "start" },
     row: { flow: "row", gap: 16, alignment: "start", wrap: true },
     column: { flow: "column", gap: 16, alignment: "start" },
     grid: { flow: "grid", gap: 16, alignment: "stretch" },
     spacer: { space: 16 },
     divider: { thickness: 1, orientation: "horizontal" },
-    link: { label: "Learn more", href: null },
+    link: { label: "Learn more", href: null, newTab: false },
     icon: { key: "star", size: 24, label: "" },
     badge: { text: "New", tone: "accent" },
     accordion: { label: "Add a question", defaultOpen: false },
@@ -146,6 +157,11 @@ function block(type: string): Node {
     popup: { label: "More information" },
     tooltip: { label: "More info", text: "Helpful information" },
     marquee: { messages: ["New arrivals"], rate: 30, pause: true },
+    video: { asset: null, mobileAsset: null, poster: null, captions: null, label: "Product video", playback: "controls" },
+    form: { action: "contact", submitLabel: "Send", successText: "Thank you for your message." },
+    input: { kind: "text", key: "field", label: "Field", placeholder: "", required: false, choices: [] },
+    "share-button": { label: "Share" },
+    embed: { label: "Embedded content", ratio: "16:9" },
     image: {
       asset: sampleAsset,
       alt: "Mountain peaks under clouds",
@@ -166,10 +182,27 @@ function block(type: string): Node {
     slots: Object.fromEntries(
       Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
         name,
-        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : type === "popup" && name === "panel" ? [block("paragraph")] : [],
+        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : type === "popup" && name === "panel" ? [block("paragraph")] : type === "form" && name === "fields" ? [block("input")] : [],
       ]),
     ),
   };
+}
+
+function duplicateNodeTree(source: Node): Node {
+  const clone = structuredClone(source);
+  function reid(item: Node): Node {
+    return {
+      ...item,
+      id: createNodeId(),
+      slots: Object.fromEntries(
+        Object.entries(item.slots).map(([name, children]) => [
+          name,
+          children.map(reid),
+        ]),
+      ),
+    };
+  }
+  return reid(clone);
 }
 
 function initialDocument() {
@@ -198,7 +231,105 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [selected, select] = useState(document.regions.body[0]?.id ?? "");
   const [device, setDevice] = useState<Device>("Desktop");
   const [preview, setPreview] = useState(managed?.readOnly ?? false);
-  const [tab, setTab] = useState<"Sections" | "Blocks">("Sections");
+  const [tab, setTab] = useState<"Sections" | "Blocks" | "Theme">("Sections");
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [showSectionPicker, setShowSectionPicker] = useState(false);
+  const [sectionCategory, setSectionCategory] = useState("All");
+  function toggleCollapse(id: string) {
+    setCollapsedIds(prev => ({ ...prev, [id]: !prev[id] }));
+  }
+  function presetCategory(type: string): string {
+    if (["hero", "parallax-hero", "promotional-banner", "announcement", "slider"].includes(type)) return "Hero & Banner";
+    if (["image-with-text", "gallery", "video-section", "before-after", "logo-list"].includes(type)) return "Media";
+    if (["product-grid", "product-carousel", "featured-product", "collection-grid", "collection-carousel", "collection-banner"].includes(type)) return "Commerce";
+    if (["newsletter", "map"].includes(type)) return "Forms";
+    return "Content";
+  }
+  const activeTheme: Theme = document.theme ?? defaultTheme;
+  const baseScheme = activeTheme.tokens.schemes[activeTheme.tokens.baseScheme] ?? defaultTheme.tokens.schemes.base!;
+  const themePresets: { id: string; label: string; tokens: Theme["tokens"] }[] = [
+    {
+      id: "sand",
+      label: "Warm Sand",
+      tokens: defaultTheme.tokens,
+    },
+    {
+      id: "editorial",
+      label: "Editorial Light",
+      tokens: {
+        baseScheme: "base",
+        schemes: {
+          base: { surface: "#ffffff", text: "#182230", muted: "#475467", border: "#d0d5dd", accent: "#185adb" },
+          inverse: { surface: "#182230", text: "#ffffff", muted: "#cbd5e1", border: "#334155", accent: "#60a5fa" },
+        },
+        maxContentWidth: 1200,
+        bodyFont: "sans",
+        headingFont: "editorial",
+      },
+    },
+    {
+      id: "forest",
+      label: "Forest",
+      tokens: {
+        baseScheme: "base",
+        schemes: {
+          base: { surface: "#f4f6f0", text: "#16261d", muted: "#455a4d", border: "#cbd5c8", accent: "#1f4d36" },
+          inverse: { surface: "#16261d", text: "#f4f6f0", muted: "#b7c7bc", border: "#2f4739", accent: "#d9ef9f" },
+        },
+        maxContentWidth: 1200,
+        bodyFont: "sans",
+        headingFont: "serif",
+      },
+    },
+    {
+      id: "midnight",
+      label: "Midnight",
+      tokens: {
+        baseScheme: "base",
+        schemes: {
+          base: { surface: "#0f172a", text: "#f8fafc", muted: "#94a3b8", border: "#334155", accent: "#6366f1" },
+          inverse: { surface: "#f8fafc", text: "#0f172a", muted: "#475569", border: "#cbd5e1", accent: "#4f46e5" },
+        },
+        maxContentWidth: 1200,
+        bodyFont: "geometric",
+        headingFont: "geometric",
+      },
+    },
+    {
+      id: "contrast",
+      label: "High Contrast",
+      tokens: {
+        baseScheme: "base",
+        schemes: {
+          base: { surface: "#ffffff", text: "#000000", muted: "#262626", border: "#000000", accent: "#0000ee" },
+          inverse: { surface: "#000000", text: "#ffffff", muted: "#e5e5e5", border: "#ffffff", accent: "#ffdd00" },
+        },
+        maxContentWidth: 1200,
+        bodyFont: "sans",
+        headingFont: "sans",
+      },
+    },
+  ];
+  function updateThemeTokens(patch: Partial<Theme["tokens"]>, field = "theme") {
+    commit((draft) => {
+      const current = structuredClone(draft.theme ?? defaultTheme);
+      current.tokens = { ...current.tokens, ...patch };
+      draft.theme = current;
+    }, undefined, field);
+  }
+  function updateThemeColor(key: keyof ColorScheme, hex: string, targetScheme: "base" | "inverse" = "base") {
+    if (!/^#[\da-f]{6}$/i.test(hex)) return;
+    const current = structuredClone(activeTheme);
+    const schemeKey = targetScheme === "inverse" ? "inverse" : current.tokens.baseScheme;
+    const fallbackScheme = targetScheme === "inverse" ? (activeTheme.tokens.schemes.inverse ?? defaultTheme.tokens.schemes.inverse!) : baseScheme;
+    const currentScheme = current.tokens.schemes[schemeKey] ?? { ...fallbackScheme };
+    current.tokens.schemes = {
+      ...current.tokens.schemes,
+      [schemeKey]: { ...currentScheme, [key]: hex },
+    };
+    updateThemeTokens({ schemes: current.tokens.schemes }, `theme:color:${schemeKey}:${key}`);
+  }
+  const inverseScheme = activeTheme.tokens.schemes.inverse ?? defaultTheme.tokens.schemes.inverse!;
   const [message, setMessage] = useState(
     managed ? "Saved draft" : "Sample draft",
   );
@@ -207,6 +338,8 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [target, setTarget] = useState("");
   const [catalogQuery, setCatalogQuery] = useState("");
   const [slotChoice, setSlotChoice] = useState<{ id: string; name: string } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [liftedId, setLiftedId] = useState("");
   const [canvasWidth, setCanvasWidth] = useState(840);
   const canvas = useRef<HTMLDivElement>(null);
   const lastField = useRef("");
@@ -485,6 +618,58 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     });
   }
 
+  function toggleEnabled(id: string) {
+    if (managed?.readOnly) return;
+    commit((draft) => {
+      const info = locate(draft, id);
+      if (!info) return;
+      info.node.enabled = !info.node.enabled;
+    });
+  }
+
+  function duplicate(id: string) {
+    if (managed?.readOnly) return;
+    const entry = locate(document, id);
+    if (!entry) return;
+    if (registry.get(entry.node.type)?.singleton) {
+      setMessage(`${names[entry.node.type] ?? entry.node.type} can appear only once`);
+      return;
+    }
+    const copy = duplicateNodeTree(entry.node);
+    commit((draft) => {
+      const info = locate(draft, id);
+      if (!info) return;
+      info.siblings.splice(info.index + 1, 0, copy);
+    }, copy.id);
+  }
+
+  function removeNode(id: string) {
+    if (managed?.readOnly) return;
+    const entry = locate(document, id);
+    if (!entry) return;
+    const fallbackId =
+      entry.siblings[entry.index + 1]?.id ??
+      entry.siblings[entry.index - 1]?.id ??
+      entry.parent?.id ??
+      "";
+    commit((draft) => {
+      const info = locate(draft, id);
+      info?.siblings.splice(info.index, 1);
+    }, fallbackId);
+  }
+
+  function clearOverride(name: string, breakpoint: typeof scope) {
+    if (!node) return;
+    commit((draft) => {
+      const current = locate(draft, node.id)?.node;
+      if (!current?.responsive[breakpoint]) return;
+      delete current.responsive[breakpoint]![name];
+      if (Object.keys(current.responsive[breakpoint]!).length === 0) {
+        delete current.responsive[breakpoint];
+      }
+    });
+  }
+
   function move(from: string, id: string, position: DropPosition, slot?: string) {
     if (!from || from === id || managed?.readOnly) return;
     if (latest.current !== document) {
@@ -517,8 +702,13 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     return rows.map((row) => (
       <li key={row.id}>
         <div
-          className={`layer ${row.id === selected ? "is-selected" : ""} ${target === row.id + ":before" ? "drop-before" : target === row.id + ":after" ? "drop-after" : ""}`}
-          style={{ paddingLeft: 10 + depth * 15 }}
+          className={`layer ${row.id === selected ? "is-selected" : ""} ${!row.enabled ? "is-disabled" : ""} ${liftedId === row.id ? "is-lifted" : ""} ${target === row.id + ":before" ? "drop-before" : target === row.id + ":after" ? "drop-after" : ""}`}
+          style={{ paddingLeft: 10 + depth * 14 }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            select(row.id);
+            setContextMenu({ id: row.id, x: event.clientX, y: event.clientY });
+          }}
           onDragOver={(event) => {
             if (
               !event.dataTransfer.types.includes("application/x-commerce-node")
@@ -529,22 +719,70 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
           }}
           onDrop={(event) => drop(event, row.id)}
         >
-          <span
+          <button
+            type="button"
             className="grip"
-            draggable
+            draggable={!managed?.readOnly}
+            aria-label={`Reorder ${row.label || names[row.type] || row.type}`}
+            title="Drag or press Space to reorder with arrows"
+            onKeyDown={(event) => {
+              if (managed?.readOnly) return;
+              if (event.key === " " || event.key === "Enter") {
+                event.preventDefault();
+                setLiftedId((current) => (current === row.id ? "" : row.id));
+              } else if (liftedId === row.id && event.key === "ArrowUp") {
+                event.preventDefault();
+                reorder(row.id, -1);
+              } else if (liftedId === row.id && event.key === "ArrowDown") {
+                event.preventDefault();
+                reorder(row.id, 1);
+              } else if (event.key === "Escape" && liftedId) {
+                event.preventDefault();
+                setLiftedId("");
+              }
+            }}
             onDragStart={(event) => {
               dragSource.current = row.id;
               event.dataTransfer.setData("application/x-commerce-node", row.id);
               event.dataTransfer.effectAllowed = "move";
             }}
             onDragEnd={() => { dragSource.current = ""; setTarget(""); }}
-            aria-hidden="true"
           >
             ⠿
-          </span>
+          </button>
+          {Object.values(row.slots).some((children) => children.length) && (
+            <button
+              type="button"
+              className="caret-btn"
+              aria-label={collapsedIds[row.id] ? `Expand ${names[row.type] ?? row.type}` : `Collapse ${names[row.type] ?? row.type}`}
+              aria-expanded={!collapsedIds[row.id]}
+              onClick={() => toggleCollapse(row.id)}
+            >
+              {collapsedIds[row.id] ? "▸" : "▾"}
+            </button>
+          )}
           <button
             className="layer-label"
             aria-pressed={row.id === selected}
+            onKeyDown={(event) => {
+              const labels = Array.from(
+                event.currentTarget.closest(".layers")?.querySelectorAll<HTMLButtonElement>(".layer-label") ?? [],
+              );
+              const idx = labels.indexOf(event.currentTarget);
+              if (event.key === "ArrowDown" && idx >= 0 && idx < labels.length - 1) {
+                event.preventDefault();
+                labels[idx + 1]?.focus();
+              } else if (event.key === "ArrowUp" && idx > 0) {
+                event.preventDefault();
+                labels[idx - 1]?.focus();
+              } else if (event.key === "Home" && labels.length > 0) {
+                event.preventDefault();
+                labels[0]?.focus();
+              } else if (event.key === "End" && labels.length > 0) {
+                event.preventDefault();
+                labels[labels.length - 1]?.focus();
+              }
+            }}
             onClick={() => {
               lastField.current = "";
               select(row.id);
@@ -555,6 +793,17 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </span>
             {row.label || names[row.type] || row.type}
           </button>
+          {!managed?.readOnly && (
+            <button
+              type="button"
+              className="tiny"
+              aria-label={row.enabled ? `Hide ${names[row.type] ?? row.type}` : `Show ${names[row.type] ?? row.type}`}
+              title={row.enabled ? "Hide" : "Show"}
+              onClick={() => toggleEnabled(row.id)}
+            >
+              {row.enabled ? "◉" : "○"}
+            </button>
+          )}
           {Object.keys(row.slots).length > 0 && (
             <button
               className="tiny"
@@ -571,7 +820,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </button>
           )}
         </div>
-        {Object.values(row.slots).some((children) => children.length) && (
+        {!collapsedIds[row.id] && Object.values(row.slots).some((children) => children.length) && (
           <ul>{tree(Object.values(row.slots).flat(), depth + 1)}</ul>
         )}
       </li>
@@ -634,6 +883,70 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     );
   };
 
+  useEffect(() => {
+    function isEditable(el: EventTarget | null): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      const mod = event.metaKey || event.ctrlKey;
+      if (event.key === "Escape") {
+        if (dragSource.current || target) {
+          dragSource.current = "";
+          setTarget("");
+          event.preventDefault();
+          return;
+        }
+        if (contextMenu) {
+          setContextMenu(null);
+          event.preventDefault();
+          return;
+        }
+        if (liftedId) {
+          setLiftedId("");
+          event.preventDefault();
+          return;
+        }
+      }
+      if (managed?.readOnly) return;
+      if (mod && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void save();
+        return;
+      }
+      if (event.shiftKey && event.key === "F10" && selected) {
+        event.preventDefault();
+        setContextMenu({ id: selected, x: 140, y: 180 });
+        return;
+      }
+      if (isEditable(event.target)) return;
+      if (mod && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if (mod && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+      } else if (mod && event.key.toLowerCase() === "d" && selected) {
+        event.preventDefault();
+        duplicate(selected);
+      } else if ((event.key === "Delete" || event.key === "Backspace") && selected) {
+        event.preventDefault();
+        removeNode(selected);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [contextMenu]);
+
   return (
     <div className="studio">
       <header className="toolbar">
@@ -643,7 +956,11 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
           </span>
           <strong>Commerce Studio</strong>
           <span className="toolbar-separator" />
-          <span className="page-name">{managed?.title ?? "Home"}</span>
+          <span className="page-pill">{managed?.title ?? "Home page"}</span>
+          <span className={`save-badge ${message.includes("Unsaved") ? "is-dirty" : ""}`}>
+            <span className="status-dot" />
+            {message}
+          </span>
         </div>
         <div className="viewport" aria-label="Preview viewport">
           {(Object.keys(widths) as Device[]).map((mode) => (
@@ -652,6 +969,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
               aria-pressed={device === mode}
               onClick={() => setDevice(mode)}
             >
+              <span aria-hidden="true">{mode === "Desktop" ? "🖥" : mode === "Tablet" ? "▭" : "📱"}</span>
               {mode}
             </button>
           ))}
@@ -660,7 +978,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
           <div className="actions">
             <button
               className="icon-button"
-              title="Undo"
+              title="Undo (Ctrl+Z)"
               aria-label="Undo"
               disabled={!history.past.length}
               onClick={undo}
@@ -669,7 +987,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </button>
             <button
               className="icon-button"
-              title="Redo"
+              title="Redo (Ctrl+Shift+Z)"
               aria-label="Redo"
               disabled={!history.future.length}
               onClick={redo}
@@ -681,52 +999,108 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
               aria-pressed={preview}
               onClick={() => setPreview(!preview)}
             >
-              {preview ? "Back to editor" : "Preview"}
+              {preview ? "Exit preview" : "👁 Preview"}
             </button>
             <button className="primary-button" disabled={saving} onClick={save}>
-              {saving ? "Saving…" : "Save draft"}
+              {saving ? "Saving…" : "Save"}
             </button>
           </div>
         )}
       </header>
       <div className={`workspace ${preview ? "preview-mode" : ""}`}>
         {!preview && (
+          <nav className="tool-rail" aria-label="Editor panels">
+            <button
+              type="button"
+              className="rail-btn"
+              title="Sections & Outline"
+              aria-label="Sections"
+              aria-pressed={tab === "Sections"}
+              onClick={() => { setTab("Sections"); setCatalogQuery(""); }}
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="14" height="4" rx="1"/><rect x="3" y="9" width="14" height="8" rx="1"/></svg>
+              <span>Sections</span>
+            </button>
+            <button
+              type="button"
+              className="rail-btn"
+              title="Add Blocks"
+              aria-label="Blocks"
+              aria-pressed={tab === "Blocks"}
+              onClick={() => { setTab("Blocks"); setCatalogQuery(""); }}
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><path d="M14 11v6M11 14h6"/></svg>
+              <span>Blocks</span>
+            </button>
+            <button
+              type="button"
+              className="rail-btn"
+              title="Theme Settings (Colors & Typography)"
+              aria-label="Theme"
+              aria-pressed={tab === "Theme"}
+              onClick={() => { setTab("Theme"); setCatalogQuery(""); }}
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14V3z" fill="currentColor"/></svg>
+              <span>Theme</span>
+            </button>
+          </nav>
+        )}
+        {!preview && (
           <aside className="layers" aria-label="Page structure">
             <div className="panel-title">
-              <span>Structure</span>
-              <span className="quiet">{managed?.title ?? "Home page"}</span>
-            </div>
-            <div className="tabs">
-              {(["Sections", "Blocks"] as const).map((item) => (
-                <button
-                  key={item}
-                  aria-pressed={tab === item}
-                  onClick={() => { setTab(item); setCatalogQuery(""); }}
-                >
-                  {item}
-                </button>
-              ))}
+              <span>{tab === "Sections" ? "Sections" : tab === "Blocks" ? "Add block" : "Theme settings"}</span>
+              <span className="quiet">{tab === "Sections" ? "Outline" : tab === "Theme" ? "Global" : container ? names[container.type] : ""}</span>
             </div>
             {tab === "Sections" ? (
-              <>
-                <div className="tree-heading">Page content</div>
-                <div className="tree-heading">Header</div>
-                <ul className="tree">{tree(document.regions.header)}</ul>
-                <div className="tree-heading">Body</div>
-                <ul className="tree">{tree(document.regions.body)}</ul>
-                <div className="tree-heading">Footer</div>
-                <ul className="tree">{tree(document.regions.footer)}</ul>
-                <div className="library">
-                  <div className="tree-heading">Add a section</div>
-                  <input aria-label="Search sections" className="catalog-search" placeholder="Search sections and presets" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
-                  {sectionPresets.filter(preset => presetLabel(preset.id, preset.type).toLowerCase().includes(catalogQuery.trim().toLowerCase())).map(preset => (
-                    <button key={preset.id} disabled={Boolean(registry.get(preset.type)?.singleton && document.regions[preset.region].some(item => item.type === preset.type))} aria-label={`Add ${presetLabel(preset.id, preset.type)} section`} onClick={() => addSection(preset.id)}>
-                      <span>▧</span>{presetLabel(preset.id, preset.type)}<span>+</span>
-                    </button>
-                  ))}
+              <div className="sections-scroll">
+                <div className="tree-section">
+                  <div className="tree-heading">Header</div>
+                  <ul className="tree">{tree(document.regions.header)}</ul>
                 </div>
-              </>
-            ) : (
+                <div className="tree-section">
+                  <div className="tree-heading">Template</div>
+                  <ul className="tree">{tree(document.regions.body)}</ul>
+                  <button
+                    type="button"
+                    className="add-section-inline"
+                    onClick={() => setShowSectionPicker(!showSectionPicker)}
+                  >
+                    <span>⊕</span> {showSectionPicker ? "Close section picker" : "Add section"}
+                  </button>
+                </div>
+                <div className="tree-section">
+                  <div className="tree-heading">Footer</div>
+                  <ul className="tree">{tree(document.regions.footer)}</ul>
+                </div>
+                {showSectionPicker && (
+                  <div className="library picker-drawer">
+                    <div className="tree-heading">Choose a section</div>
+                    <input aria-label="Search sections" className="catalog-search" placeholder="Search sections..." value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
+                    <div className="category-pills">
+                      {["All", "Hero & Banner", "Content", "Media", "Commerce", "Forms"].map(cat => (
+                        <button
+                          key={cat}
+                          type="button"
+                          className="cat-pill"
+                          aria-pressed={sectionCategory === cat}
+                          onClick={() => setSectionCategory(cat)}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    {sectionPresets
+                      .filter(preset => (sectionCategory === "All" || presetCategory(preset.type) === sectionCategory))
+                      .filter(preset => presetLabel(preset.id, preset.type).toLowerCase().includes(catalogQuery.trim().toLowerCase()))
+                      .map(preset => (
+                        <button key={preset.id} disabled={Boolean(registry.get(preset.type)?.singleton && document.regions[preset.region].some(item => item.type === preset.type))} aria-label={`Add ${presetLabel(preset.id, preset.type)} section`} onClick={() => { addSection(preset.id); setShowSectionPicker(false); }}>
+                          <span>▧</span>{presetLabel(preset.id, preset.type)}<span>+</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+            ) : tab === "Blocks" ? (
               <div className="library">
                 <div className="tree-heading">
                   {container
@@ -753,6 +1127,127 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     <span>+</span>
                   </button>
                 ))}
+              </div>
+            ) : (
+              <div className="theme-panel">
+                <div className="tree-heading">Theme presets</div>
+                <div className="theme-presets">
+                  {themePresets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="theme-preset-btn"
+                      onClick={() => updateThemeTokens(structuredClone(preset.tokens), `theme:preset:${preset.id}`)}
+                    >
+                      <span className="theme-swatches" aria-hidden="true">
+                        <span style={{ background: preset.tokens.schemes.base!.surface }} />
+                        <span style={{ background: preset.tokens.schemes.base!.text }} />
+                        <span style={{ background: preset.tokens.schemes.base!.accent }} />
+                      </span>
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="tree-heading">Colors</div>
+                <div className="theme-fields">
+                  {([
+                    ["surface", "Background"],
+                    ["text", "Text"],
+                    ["muted", "Muted text"],
+                    ["border", "Border"],
+                    ["accent", "Accent"],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="color-row">
+                      <span>{label}</span>
+                      <span className="color-inputs">
+                        <input
+                          type="color"
+                          aria-label={`${label} color`}
+                          value={baseScheme[key]}
+                          onChange={(event) => updateThemeColor(key, event.target.value)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                        <code>{baseScheme[key]}</code>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <div className="tree-heading">Typography</div>
+                <div className="theme-fields">
+                  <label>
+                    Heading font
+                    <select
+                      value={activeTheme.tokens.headingFont}
+                      onChange={(event) => updateThemeTokens({ headingFont: event.target.value }, "theme:headingFont")}
+                    >
+                      <option value="serif">Classic Serif</option>
+                      <option value="editorial">Editorial Serif</option>
+                      <option value="sans">System Sans</option>
+                      <option value="geometric">Geometric Sans</option>
+                      <option value="mono">Monospace</option>
+                    </select>
+                  </label>
+                  <label>
+                    Body font
+                    <select
+                      value={activeTheme.tokens.bodyFont}
+                      onChange={(event) => updateThemeTokens({ bodyFont: event.target.value }, "theme:bodyFont")}
+                    >
+                      <option value="sans">System Sans</option>
+                      <option value="geometric">Geometric Sans</option>
+                      <option value="editorial">Editorial Serif</option>
+                      <option value="serif">Classic Serif</option>
+                      <option value="mono">Monospace</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="tree-heading">Inverse colors</div>
+                <div className="theme-fields">
+                  {([
+                    ["surface", "Inverse background"],
+                    ["text", "Inverse text"],
+                    ["muted", "Inverse muted"],
+                    ["border", "Inverse border"],
+                    ["accent", "Inverse accent"],
+                  ] as const).map(([key, label]) => (
+                    <label key={`inv-${key}`} className="color-row">
+                      <span>{label}</span>
+                      <span className="color-inputs">
+                        <input
+                          type="color"
+                          aria-label={`${label} color`}
+                          value={inverseScheme[key]}
+                          onChange={(event) => updateThemeColor(key, event.target.value, "inverse")}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                        <code>{inverseScheme[key]}</code>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <div className="tree-heading">Layout</div>
+                <div className="theme-fields">
+                  <label>
+                    Max content width{" "}
+                    <span className="setting-value">{activeTheme.tokens.maxContentWidth} px</span>
+                    <input
+                      type="range"
+                      min="640"
+                      max="1600"
+                      step="40"
+                      value={activeTheme.tokens.maxContentWidth}
+                      onChange={(event) => updateThemeTokens({ maxContentWidth: Number(event.target.value) }, "theme:maxWidth")}
+                      onBlur={() => { lastField.current = ""; }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => updateThemeTokens(structuredClone(defaultTheme.tokens), "theme:reset")}
+                  >
+                    Reset theme to default
+                  </button>
+                </div>
               </div>
             )}
           </aside>
@@ -801,6 +1296,48 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </div>
             {node ? (
               <div className="properties" key={node.id}>
+                <div className="inspector-header-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    aria-pressed={!node.enabled}
+                    onClick={() => toggleEnabled(node.id)}
+                  >
+                    {node.enabled ? "Hide" : "Show"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={Boolean(registry.get(node.type)?.singleton)}
+                    onClick={() => duplicate(node.id)}
+                  >
+                    Duplicate
+                  </button>
+                </div>
+                <label>
+                  Layer label
+                  <input
+                    value={node.label ?? ""}
+                    maxLength={250}
+                    placeholder={names[node.type] ?? node.type}
+                    onBlur={() => {
+                      lastField.current = "";
+                    }}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      commit(
+                        (draft) => {
+                          const current = locate(draft, node.id)?.node;
+                          if (!current) return;
+                          if (next) current.label = next;
+                          else delete current.label;
+                        },
+                        undefined,
+                        node.id + ":label",
+                      );
+                    }}
+                  />
+                </label>
                 <h2>Settings</h2>
                 {Object.keys(node.slots).length > 0 && (
                   <button
@@ -812,7 +1349,38 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 )}
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
-                {node.type === "faq" && textField("heading", "Section heading")}
+                {node.type === "paragraph" && (
+                  <label>
+                    {device} alignment
+                    <select
+                      value={String(responsiveSettings.alignment ?? "start")}
+                      onChange={(event) =>
+                        update("alignment", event.target.value, scope)
+                      }
+                    >
+                      <option value="start">Start</option>
+                      <option value="center">Center</option>
+                      <option value="end">End</option>
+                    </select>
+                  </label>
+                )}
+                {node.type === "faq" && (
+                  <>
+                    {textField("heading", "Section heading")}
+                    <button
+                      type="button"
+                      className="secondary-button add-child"
+                      onClick={() => {
+                        const child = block("accordion");
+                        commit((draft) => {
+                          locate(draft, node.id)?.node.slots.entries?.push(child);
+                        }, child.id);
+                      }}
+                    >
+                      + Add question
+                    </button>
+                  </>
+                )}
                 {(node.type === "header" || node.type === "footer") && (
                   <>
                     {textField("brand", "Store name")}
@@ -837,20 +1405,173 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {node.type === "marquee" && (
                   <>
                     <MarqueeMessages key={node.id + JSON.stringify(node.settings.messages)} value={node.settings.messages} onApply={value => update("messages", value)} />
-                    <label>Scroll speed<input type="range" min="10" max="60" value={Number(node.settings.rate ?? 30)} onChange={event => update("rate", Number(event.target.value))} /></label>
+                    <label>
+                      Scroll speed
+                      <span className="setting-value">{Number(node.settings.rate ?? 30)}s</span>
+                      <input type="range" min="10" max="60" value={Number(node.settings.rate ?? 30)} onChange={event => update("rate", Number(event.target.value))} />
+                    </label>
                     <label><input type="checkbox" checked={Boolean(node.settings.pause ?? true)} onChange={event => update("pause", event.target.checked)} />{" "}Pause when hovered</label>
+                  </>
+                )}
+                {node.type === "tabs" && (
+                  <>
+                    <p className="quiet">Add or reorder Tab panel blocks in the panels slot.</p>
+                    <button
+                      type="button"
+                      className="secondary-button add-child"
+                      onClick={() => {
+                        const child = block("tab-panel");
+                        commit((draft) => {
+                          locate(draft, node.id)?.node.slots.panels?.push(child);
+                        }, child.id);
+                      }}
+                    >
+                      + Add tab
+                    </button>
                   </>
                 )}
                 {node.type === "tab-panel" && textField("title", "Tab title")}
                 {["product-grid","product-carousel","featured-product","collection-grid","collection-carousel","collection-banner"].includes(node.type) && (
-                  <p>Fixture catalog preview. Live catalog source selection requires a connected commerce provider.</p>
+                  <p className="quiet">Fixture catalog preview. Live catalog source selection requires a connected commerce provider.</p>
+                )}
+                {node.type === "product-grid" && (
+                  <>
+                    <label>
+                      Products to show
+                      <span className="setting-value">{Number(node.settings.limit ?? 8)}</span>
+                      <input type="range" min="1" max="24" value={Number(node.settings.limit ?? 8)} onChange={event => update("limit", Number(event.target.value))} />
+                    </label>
+                    <label>
+                      {device} columns
+                      <select value={String(responsiveSettings.columns ?? 3)} onChange={event => update("columns", Number(event.target.value), scope)}>
+                        {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      Sort order
+                      <select value={String(node.settings.sort ?? "manual")} onChange={event => update("sort", event.target.value)}>
+                        <option value="manual">Manual</option>
+                        <option value="created">Newest</option>
+                        <option value="sales">Bestsellers</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "product-carousel" && (
+                  <>
+                    <label>
+                      Products to show
+                      <span className="setting-value">{Number(node.settings.limit ?? 8)}</span>
+                      <input type="range" min="1" max="24" value={Number(node.settings.limit ?? 8)} onChange={event => update("limit", Number(event.target.value))} />
+                    </label>
+                    <label>
+                      {device} visible cards
+                      <select value={String(responsiveSettings.visible ?? 3)} onChange={event => update("visible", Number(event.target.value), scope)}>
+                        {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "featured-product" && (
+                  <label>
+                    Media position
+                    <select value={String(node.settings.mediaSide ?? "start")} onChange={event => update("mediaSide", event.target.value)}>
+                      <option value="start">Start</option>
+                      <option value="end">End</option>
+                    </select>
+                  </label>
+                )}
+                {node.type === "collection-grid" && (
+                  <label>
+                    {device} columns
+                    <select value={String(responsiveSettings.columns ?? 3)} onChange={event => update("columns", Number(event.target.value), scope)}>
+                      {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                )}
+                {node.type === "collection-carousel" && (
+                  <label>
+                    {device} visible cards
+                    <select value={String(responsiveSettings.visible ?? 3)} onChange={event => update("visible", Number(event.target.value), scope)}>
+                      {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                )}
+                {(node.type === "product-image" || node.type === "collection-image") && (
+                  <>
+                    <label>
+                      Aspect ratio
+                      <select value={String(node.settings.ratio ?? (node.type === "product-image" ? "1:1" : "4:3"))} onChange={event => update("ratio", event.target.value)}>
+                        <option value="auto">Natural</option>
+                        <option value="1:1">1:1 (Square)</option>
+                        <option value="4:3">4:3</option>
+                      </select>
+                    </label>
+                    <label>
+                      Image fit
+                      <select value={String(node.settings.fit ?? (node.type === "product-image" ? "contain" : "cover"))} onChange={event => update("fit", event.target.value)}>
+                        <option value="cover">Cover</option>
+                        <option value="contain">Contain</option>
+                      </select>
+                    </label>
+                  </>
                 )}
                 {["product-title","collection-title"].includes(node.type) && (
-                  <label>Heading level<select value={Number(node.settings.level??2)} onChange={event=>update("level",Number(event.target.value))}>{[1,2,3,4,5,6].map(level=><option key={level} value={level}>{level}</option>)}</select></label>
+                  <>
+                    <label>Heading level<select value={Number(node.settings.level??2)} onChange={event=>update("level",Number(event.target.value))}>{[1,2,3,4,5,6].map(level=><option key={level} value={level}>H{level}</option>)}</select></label>
+                    <label>
+                      <input type="checkbox" checked={Boolean(node.type === "product-title" ? node.settings.linkToProduct ?? true : node.settings.linkToCollection ?? true)} onChange={event => update(node.type === "product-title" ? "linkToProduct" : "linkToCollection", event.target.checked)} />{" "}
+                      Link to {node.type === "product-title" ? "product" : "collection"}
+                    </label>
+                  </>
                 )}
                 {node.type==="product-price" && <label><input type="checkbox" checked={Boolean(node.settings.showCompareAt)} onChange={event=>update("showCompareAt",event.target.checked)} /> Show comparison price</label>}
-                {["collection-link","add-to-cart"].includes(node.type) && textField("label","Label")}
-                {["product-description","collection-description"].includes(node.type) && <label>Maximum characters (0 = full)<input type="number" min="0" max="500" value={Number(node.settings.truncate??0)} onChange={event=>update("truncate",Number(event.target.value))}/></label>}
+                {node.type === "product-rating" && (
+                  <label><input type="checkbox" checked={Boolean(node.settings.showCount ?? true)} onChange={event => update("showCount", event.target.checked)} />{" "}Show review count</label>
+                )}
+                {(node.type === "product-sku" || node.type === "vendor") && textField("prefix", "Label prefix")}
+                {node.type === "stock-status" && (
+                  <>
+                    {textField("availableText", "In-stock label")}
+                    {textField("unavailableText", "Out-of-stock label")}
+                  </>
+                )}
+                {node.type === "discount" && (
+                  <label>
+                    Display format
+                    <select value={String(node.settings.mode ?? "percent")} onChange={event => update("mode", event.target.value)}>
+                      <option value="percent">Percentage off</option>
+                      <option value="amount">Amount off</option>
+                    </select>
+                  </label>
+                )}
+                {node.type === "variant-picker" && (
+                  <>
+                    <label>
+                      Selector style
+                      <select value={String(node.settings.display ?? "select")} onChange={event => update("display", event.target.value)}>
+                        <option value="select">Dropdown</option>
+                        <option value="buttons">Buttons</option>
+                      </select>
+                    </label>
+                    <label><input type="checkbox" checked={Boolean(node.settings.showUnavailable ?? true)} onChange={event => update("showUnavailable", event.target.checked)} />{" "}Show unavailable options</label>
+                  </>
+                )}
+                {node.type === "quantity" && (
+                  <>
+                    <label>Minimum<input type="number" min="1" max="99" value={Number(node.settings.minimum ?? 1)} onChange={event => update("minimum", Math.max(1, Math.min(99, Number(event.target.value) || 1)))} /></label>
+                    <label>Maximum<input type="number" min="1" max="99" value={Number(node.settings.maximum ?? 10)} onChange={event => update("maximum", Math.max(1, Math.min(99, Number(event.target.value) || 10)))} /></label>
+                    <label>Step<input type="number" min="1" max="99" value={Number(node.settings.step ?? 1)} onChange={event => update("step", Math.max(1, Math.min(99, Number(event.target.value) || 1)))} /></label>
+                  </>
+                )}
+                {node.type === "add-to-cart" && (
+                  <>
+                    {textField("label", "Button label")}
+                    <label>Default quantity<input type="number" min="1" max="99" value={Number(node.settings.quantity ?? 1)} onChange={event => update("quantity", Math.max(1, Math.min(99, Number(event.target.value) || 1)))} /></label>
+                  </>
+                )}
+                {node.type === "collection-link" && textField("label", "Label")}
+                {["product-description","collection-description"].includes(node.type) && <label>Maximum characters (0 = full)<input type="number" min="0" max="500" value={Number(node.settings.truncate??0)} onChange={event=>update("truncate",Math.max(0, Math.min(500, Number(event.target.value) || 0)))}/></label>}
                 {node.type === "countdown" && (
                   <>
                     <label>End date and time (UTC)
@@ -867,7 +1588,22 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {node.type === "slider" && (
-                  <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
+                  <>
+                    <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
+                    <button
+                      type="button"
+                      className="secondary-button add-child"
+                      onClick={() => {
+                        const child = block("group");
+                        child.slots.children = [block("heading"), block("paragraph"), block("button")];
+                        commit((draft) => {
+                          locate(draft, node.id)?.node.slots.slides?.push(child);
+                        }, child.id);
+                      }}
+                    >
+                      + Add slide
+                    </button>
+                  </>
                 )}
                 {node.type === "review" && (
                   <>
@@ -894,7 +1630,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 )}
                 {node.type === "button-group" && (
                   <>
-                    <label>{device} gap<input type="range" min="0" max="96" value={Number(responsiveSettings.gap ?? 8)} onChange={event => update("gap", Number(event.target.value), scope)} /></label>
+                    <label>{device} gap<span className="setting-value">{Number(responsiveSettings.gap ?? 8)} px</span><input type="range" min="0" max="96" value={Number(responsiveSettings.gap ?? 8)} onChange={event => update("gap", Number(event.target.value), scope)} /></label>
                     <label>{device} alignment<select value={String(responsiveSettings.alignment ?? "start")} onChange={event => update("alignment", event.target.value, scope)}><option value="start">Start</option><option value="center">Center</option><option value="end">End</option></select></label>
                   </>
                 )}
@@ -910,7 +1646,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {node.type === "social-icons" && (
                   <>
                     <RecordFields key={node.id + JSON.stringify(node.settings.channels)} label="Social links" fields={["channel", "url"]} value={node.settings.channels} limit={8} onApply={value => update("channels", value)} />
-                    <label>{device} icon size<input type="range" min="16" max="48" value={Number(responsiveSettings.size ?? 24)} onChange={event => update("size", Number(event.target.value), scope)} /></label>
+                    <label>{device} icon size<span className="setting-value">{Number(responsiveSettings.size ?? 24)} px</span><input type="range" min="16" max="48" value={Number(responsiveSettings.size ?? 24)} onChange={event => update("size", Number(event.target.value), scope)} /></label>
                   </>
                 )}
                 {node.type === "accordion" && (
@@ -963,21 +1699,36 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {node.type === "heading" && (
-                  <label>
-                    Heading level
-                    <select
-                      value={String(node.settings.level ?? 2)}
-                      onChange={(event) =>
-                        update("level", Number(event.target.value))
-                      }
-                    >
-                      {[1, 2, 3, 4, 5, 6].map((level) => (
-                        <option key={level} value={level}>
-                          H{level}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label>
+                      Heading level
+                      <select
+                        value={String(node.settings.level ?? 2)}
+                        onChange={(event) =>
+                          update("level", Number(event.target.value))
+                        }
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((level) => (
+                          <option key={level} value={level}>
+                            H{level}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Visual scale
+                      <select
+                        value={String(node.settings.scale ?? "heading")}
+                        onChange={(event) =>
+                          update("scale", event.target.value)
+                        }
+                      >
+                        <option value="heading">Heading</option>
+                        <option value="body">Body</option>
+                        <option value="label">Label</option>
+                      </select>
+                    </label>
+                  </>
                 )}
                 {["button", "link", "announcement"].includes(node.type) && (
                   <>
@@ -1018,10 +1769,46 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         </select>
                       </label>
                     )}
+                    {(node.type === "button" || node.type === "link") && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(node.settings.newTab)}
+                          onChange={(event) =>
+                            update("newTab", event.target.checked)
+                          }
+                        />{" "}
+                        Open in new tab
+                      </label>
+                    )}
                   </>
                 )}
                 {node.type === "image" && (
                   <>
+                    <label>
+                      Image source
+                      <select
+                        value={node.settings.asset === sampleAsset ? "sample" : "none"}
+                        onChange={(event) =>
+                          update("asset", event.target.value === "sample" ? sampleAsset : null)
+                        }
+                      >
+                        <option value="none">No image</option>
+                        <option value="sample">Bundled sample image</option>
+                      </select>
+                    </label>
+                    <label>
+                      Mobile image override
+                      <select
+                        value={node.settings.mobileAsset === sampleAsset ? "sample" : "inherit"}
+                        onChange={(event) =>
+                          update("mobileAsset", event.target.value === "sample" ? sampleAsset : null)
+                        }
+                      >
+                        <option value="inherit">Same as desktop</option>
+                        <option value="sample">Bundled sample image</option>
+                      </select>
+                    </label>
                     {textField("alt", "Alternative text")}
                     <label>
                       {device} image fit
@@ -1084,6 +1871,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   </>
                 )}
                 {(node.type === "hero" ||
+                  node.type === "parallax-hero" ||
                   node.type === "promotional-banner") && (
                   <>
                     <label>
@@ -1109,6 +1897,23 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         <option value="image">Mountain image</option>
                       </select>
                     </label>
+                    <label className="color-row">
+                      <span>Overlay color</span>
+                      <span className="color-inputs">
+                        <input
+                          type="color"
+                          aria-label="Overlay color"
+                          value={typeof node.settings.overlayColor === "string" ? node.settings.overlayColor : "#101b19"}
+                          onChange={(event) => update("overlayColor", event.target.value)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                        {node.settings.overlayColor ? (
+                          <button type="button" className="reset-override" onClick={() => update("overlayColor", null)}>Reset</button>
+                        ) : (
+                          <code>Default</code>
+                        )}
+                      </span>
+                    </label>
                     <label>
                       Overlay opacity{" "}
                       <span className="setting-value">
@@ -1127,7 +1932,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         }}
                       />
                     </label>
-                    {node.type === "hero" && (
+                    {(node.type === "hero" || node.type === "parallax-hero") && (
                       <label>
                         {device} section height{" "}
                         <span className="setting-value">
@@ -1154,6 +1959,127 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     )}
                   </>
                 )}
+                {node.type === "video" && (
+                  <>
+                    {textField("label", "Video label")}
+                    <label>
+                      Playback
+                      <select value={String(node.settings.playback ?? "controls")} onChange={event => update("playback", event.target.value)}>
+                        <option value="controls">Player controls</option>
+                        <option value="muted-loop">Muted autoplay loop</option>
+                      </select>
+                    </label>
+                    <ButtonDestination key={node.id + String(node.settings.asset)} label="Video HTTPS URL" value={typeof node.settings.asset === "string" ? node.settings.asset : ""} onApply={value => update("asset", value || null)} />
+                  </>
+                )}
+                {node.type === "video-section" && (
+                  <>
+                    {textField("heading", "Section heading")}
+                    <label>
+                      Aspect ratio
+                      <select value={String(node.settings.aspect ?? "16:9")} onChange={event => update("aspect", event.target.value)}>
+                        <option value="16:9">16:9</option>
+                        <option value="4:3">4:3</option>
+                        <option value="1:1">1:1</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "form" && (
+                  <>
+                    <label>
+                      Form action
+                      <select value={String(node.settings.action ?? "contact")} onChange={event => update("action", event.target.value)}>
+                        <option value="contact">Contact</option>
+                        <option value="newsletter">Newsletter</option>
+                      </select>
+                    </label>
+                    {textField("submitLabel", "Submit button label")}
+                    {textField("successText", "Success message")}
+                    <button
+                      type="button"
+                      className="secondary-button add-child"
+                      onClick={() => {
+                        const child = block("input");
+                        commit((draft) => {
+                          locate(draft, node.id)?.node.slots.fields?.push(child);
+                        }, child.id);
+                      }}
+                    >
+                      + Add form field
+                    </button>
+                  </>
+                )}
+                {node.type === "input" && (
+                  <>
+                    <label>
+                      Field type
+                      <select value={String(node.settings.kind ?? "text")} onChange={event => update("kind", event.target.value)}>
+                        <option value="text">Text</option>
+                        <option value="email">Email</option>
+                        <option value="tel">Phone</option>
+                        <option value="textarea">Text area</option>
+                        <option value="select">Dropdown</option>
+                        <option value="checkbox">Checkbox</option>
+                      </select>
+                    </label>
+                    {textField("label", "Field label")}
+                    {textField("key", "Field key")}
+                    {textField("placeholder", "Placeholder")}
+                    <label><input type="checkbox" checked={Boolean(node.settings.required)} onChange={event => update("required", event.target.checked)} />{" "}Required</label>
+                    {node.settings.kind === "select" && (
+                      <RecordFields
+                        key={node.id + JSON.stringify(node.settings.choices)}
+                        label="Dropdown options"
+                        fields={["value", "label"]}
+                        value={node.settings.choices}
+                        limit={30}
+                        onApply={value => update("choices", value)}
+                      />
+                    )}
+                  </>
+                )}
+                {node.type === "newsletter" && textField("title", "Newsletter heading")}
+                {node.type === "share-button" && textField("label", "Button label")}
+                {node.type === "embed" && (
+                  <>
+                    {textField("label", "Embed label")}
+                    <label>
+                      Aspect ratio
+                      <select value={String(node.settings.ratio ?? "16:9")} onChange={event => update("ratio", event.target.value)}>
+                        <option value="16:9">16:9</option>
+                        <option value="4:3">4:3</option>
+                        <option value="1:1">1:1</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "before-after" && (
+                  <>
+                    {textField("label", "Comparison label")}
+                    <label>
+                      Initial split <span className="setting-value">{Number(node.settings.start ?? 50)}%</span>
+                      <input type="range" min="0" max="100" value={Number(node.settings.start ?? 50)} onChange={event => update("start", Number(event.target.value))} />
+                    </label>
+                  </>
+                )}
+                {node.type === "map" && (
+                  <>
+                    {textField("label", "Location heading")}
+                    {textField("address", "Store address", true)}
+                  </>
+                )}
+                {node.type === "blog-posts" && (
+                  <>
+                    {textField("heading", "Section heading")}
+                    <label>
+                      {device} columns
+                      <select value={String(responsiveSettings.columns ?? 3)} onChange={event => update("columns", Number(event.target.value), scope)}>
+                        {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
                 {(containerBlock || node.type === "custom-layout") && (
                   <label>
                     {device} layout
@@ -1172,20 +2098,21 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {(node.type === "custom-layout" ||
                   node.type === "promotional-banner") && (
                   <label>
-                    Width
+                    {device} width
                     <select
-                      value={String(node.settings.width ?? "contained")}
-                      onChange={(event) => update("width", event.target.value)}
+                      value={String(responsiveSettings.width ?? "contained")}
+                      onChange={(event) => update("width", event.target.value, scope)}
                     >
                       <option value="contained">Contained</option>
                       <option value="full">Full width</option>
                     </select>
                   </label>
                 )}
-                {containerBlock && (
+                {(containerBlock || node.type === "custom-layout") && (
                   <>
                     <label>
                       {device} gap
+                      <span className="setting-value">{Number(responsiveSettings.gap ?? 16)} px</span>
                       <input
                         type="range"
                         min="0"
@@ -1195,6 +2122,18 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                           update("gap", Number(event.target.value), scope)
                         }
                       />
+                    </label>
+                    <label>
+                      {device} justify
+                      <select
+                        value={String(responsiveSettings.distribution ?? "start")}
+                        onChange={(event) => update("distribution", event.target.value, scope)}
+                      >
+                        <option value="start">Start</option>
+                        <option value="center">Center</option>
+                        <option value="end">End</option>
+                        <option value="space-between">Space between</option>
+                      </select>
                     </label>
                     {layout === "grid" && (
                       <label>
@@ -1238,9 +2177,9 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     )}
                   </>
                 )}
-                {(node.type === "hero" || containerBlock) && (
+                {(node.type === "hero" || node.type === "parallax-hero" || containerBlock || node.type === "custom-layout") && (
                   <label>
-                    Alignment
+                    {device} alignment
                     <select
                       value={String(responsiveSettings.alignment ?? "start")}
                       onChange={(event) =>
@@ -1257,6 +2196,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {node.type === "spacer" && (
                   <label>
                     {device} spacing
+                    <span className="setting-value">{Number(responsiveSettings.space ?? 16)} px</span>
                     <input
                       type="range"
                       min="0"
@@ -1272,6 +2212,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                   <>
                     <label>
                       Thickness{" "}
+                      <span className="setting-value">{Number(node.settings.thickness ?? 1)} px</span>
                       <input
                         type="range"
                         min="1"
@@ -1312,6 +2253,40 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         <option value="success">Success</option>
                       </select>
                     </label>
+                    <label>
+                      Placement{" "}
+                      <select
+                        value={String(node.settings.placement ?? "flow")}
+                        onChange={(event) => update("placement", event.target.value)}
+                      >
+                        <option value="flow">Inline flow</option>
+                        <option value="corner">Anchor to container corner</option>
+                      </select>
+                    </label>
+                    {node.settings.placement === "corner" && (
+                      <>
+                        <label>
+                          Horizontal corner
+                          <select
+                            value={String(node.settings.cornerInline ?? "end")}
+                            onChange={(event) => update("cornerInline", event.target.value)}
+                          >
+                            <option value="start">Start</option>
+                            <option value="end">End</option>
+                          </select>
+                        </label>
+                        <label>
+                          Vertical corner
+                          <select
+                            value={String(node.settings.cornerBlock ?? "start")}
+                            onChange={(event) => update("cornerBlock", event.target.value)}
+                          >
+                            <option value="start">Top</option>
+                            <option value="end">Bottom</option>
+                          </select>
+                        </label>
+                      </>
+                    )}
                   </>
                 )}
                 {node.type === "icon" && (
@@ -1331,6 +2306,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </label>
                     <label>
                       {device} icon size{" "}
+                      <span className="setting-value">{Number(responsiveSettings.size ?? 24)} px</span>
                       <input
                         type="range"
                         min="12"
@@ -1343,6 +2319,275 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </label>
                   </>
                 )}
+                {Object.keys(node.responsive[scope] ?? {}).length > 0 && (
+                  <div className="responsive-overrides">
+                    <span className="quiet">{device} overrides active</span>
+                    {Object.keys(node.responsive[scope] ?? {}).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        className="reset-override"
+                        onClick={() => clearOverride(key, scope)}
+                      >
+                        Reset {key}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <details className="style-group" open>
+                  <summary>Sizing &amp; Responsive ({device})</summary>
+                  <div className="style-group-body">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={responsiveSettings.visible !== false}
+                        onChange={(event) => update("visible", event.target.checked, scope)}
+                      />{" "}
+                      Visible on {device}
+                    </label>
+                    <label>
+                      {device} width mode
+                      <select
+                        value={String(responsiveSettings.widthMode ?? "fit")}
+                        onChange={(event) => update("widthMode", event.target.value, scope)}
+                      >
+                        <option value="fit">Fit content</option>
+                        <option value="fill">Fill container (100%)</option>
+                        <option value="fixed">Fixed px</option>
+                      </select>
+                    </label>
+                    {responsiveSettings.widthMode === "fixed" && (
+                      <label>
+                        {device} fixed width{" "}
+                        <span className="setting-value">{Number(responsiveSettings.fixedWidth ?? 320)} px</span>
+                        <input
+                          type="range"
+                          min="80"
+                          max="1600"
+                          step="10"
+                          value={Number(responsiveSettings.fixedWidth ?? 320)}
+                          onChange={(event) => update("fixedWidth", Number(event.target.value), scope)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                      </label>
+                    )}
+                    <label>
+                      {device} self alignment
+                      <select
+                        value={String(responsiveSettings.selfAlign ?? "auto")}
+                        onChange={(event) => update("selfAlign", event.target.value, scope)}
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="start">Start</option>
+                        <option value="center">Center</option>
+                        <option value="end">End</option>
+                        <option value="stretch">Stretch</option>
+                      </select>
+                    </label>
+                  </div>
+                </details>
+                <details className="style-group" open>
+                  <summary>Colors</summary>
+                  <div className="style-group-body">
+                    <label>
+                      Color scheme
+                      <select
+                        value={String(node.settings.scheme ?? "inherit")}
+                        onChange={(event) => update("scheme", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="base">Base</option>
+                        <option value="inverse">Inverse</option>
+                        <option value="accent">Accent</option>
+                      </select>
+                    </label>
+                    <label className="color-row">
+                      <span>Background color</span>
+                      <span className="color-inputs">
+                        <input
+                          type="color"
+                          aria-label="Background color"
+                          value={typeof node.settings.surfaceColor === "string" ? node.settings.surfaceColor : baseScheme.surface}
+                          onChange={(event) => update("surfaceColor", event.target.value)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                        {node.settings.surfaceColor ? (
+                          <button type="button" className="reset-override" onClick={() => update("surfaceColor", null)}>Reset</button>
+                        ) : (
+                          <code>Inherit</code>
+                        )}
+                      </span>
+                    </label>
+                    <label className="color-row">
+                      <span>Text color</span>
+                      <span className="color-inputs">
+                        <input
+                          type="color"
+                          aria-label="Text color"
+                          value={typeof node.settings.textColor === "string" ? node.settings.textColor : baseScheme.text}
+                          onChange={(event) => update("textColor", event.target.value)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                        {node.settings.textColor ? (
+                          <button type="button" className="reset-override" onClick={() => update("textColor", null)}>Reset</button>
+                        ) : (
+                          <code>Inherit</code>
+                        )}
+                      </span>
+                    </label>
+                    <label>
+                      Text tone
+                      <select
+                        value={String(node.settings.textTone ?? "inherit")}
+                        onChange={(event) => update("textTone", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="default">Default</option>
+                        <option value="muted">Muted</option>
+                        <option value="accent">Accent</option>
+                      </select>
+                    </label>
+                  </div>
+                </details>
+                <details className="style-group" open>
+                  <summary>Typography &amp; Shape</summary>
+                  <div className="style-group-body">
+                    <label>
+                      Typography role
+                      <select
+                        value={String(node.settings.typographyRole ?? "inherit")}
+                        onChange={(event) => update("typographyRole", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="body">Body font</option>
+                        <option value="heading">Heading font</option>
+                        <option value="label">Label (uppercase)</option>
+                      </select>
+                    </label>
+                    <label>
+                      Text alignment
+                      <select
+                        value={String(node.settings.textAlign ?? "inherit")}
+                        onChange={(event) => update("textAlign", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="start">Start</option>
+                        <option value="center">Center</option>
+                        <option value="end">End</option>
+                      </select>
+                    </label>
+                    <label>
+                      {device} font size{" "}
+                      <span className="setting-value">
+                        {typeof responsiveSettings.fontSize === "number" ? `${responsiveSettings.fontSize} px` : "Auto"}
+                      </span>
+                      <input
+                        type="range"
+                        min="12"
+                        max="96"
+                        value={Number(responsiveSettings.fontSize ?? 16)}
+                        onChange={(event) => update("fontSize", Number(event.target.value), scope)}
+                        onBlur={() => { lastField.current = ""; }}
+                      />
+                    </label>
+                    <label>
+                      Font weight
+                      <select
+                        value={String(node.settings.fontWeight ?? "inherit")}
+                        onChange={(event) => update("fontWeight", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="normal">Regular (400)</option>
+                        <option value="medium">Medium (500)</option>
+                        <option value="semibold">Semibold (600)</option>
+                        <option value="bold">Bold (700)</option>
+                      </select>
+                    </label>
+                    <label>
+                      {device} padding{" "}
+                      <span className="setting-value">
+                        {typeof responsiveSettings.padding === "number" ? `${responsiveSettings.padding} px` : "Auto"}
+                      </span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="64"
+                        step="4"
+                        value={Number(responsiveSettings.padding ?? 0)}
+                        onChange={(event) => update("padding", Number(event.target.value), scope)}
+                        onBlur={() => { lastField.current = ""; }}
+                      />
+                    </label>
+                    <label>
+                      Corner radius
+                      <select
+                        value={String(node.settings.radius ?? "inherit")}
+                        onChange={(event) => update("radius", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="none">None (0)</option>
+                        <option value="sm">Small (4 px)</option>
+                        <option value="md">Medium (8 px)</option>
+                        <option value="lg">Large (16 px)</option>
+                        <option value="pill">Pill</option>
+                      </select>
+                    </label>
+                    <label>
+                      Shadow
+                      <select
+                        value={String(node.settings.shadow ?? "inherit")}
+                        onChange={(event) => update("shadow", event.target.value)}
+                      >
+                        <option value="inherit">Inherit</option>
+                        <option value="none">None</option>
+                        <option value="sm">Subtle</option>
+                        <option value="md">Elevated</option>
+                      </select>
+                    </label>
+                    <label>
+                      Border
+                      <select
+                        value={String(node.settings.borderStyle ?? "none")}
+                        onChange={(event) => update("borderStyle", event.target.value)}
+                      >
+                        <option value="none">None</option>
+                        <option value="solid">Solid</option>
+                      </select>
+                    </label>
+                    {node.settings.borderStyle === "solid" && (
+                      <>
+                        <label>
+                          Border width{" "}
+                          <span className="setting-value">{Number(node.settings.borderWidth ?? 1)} px</span>
+                          <input
+                            type="range"
+                            min="1"
+                            max="4"
+                            value={Number(node.settings.borderWidth ?? 1)}
+                            onChange={(event) => update("borderWidth", Number(event.target.value))}
+                          />
+                        </label>
+                        <label className="color-row">
+                          <span>Border color</span>
+                          <span className="color-inputs">
+                            <input
+                              type="color"
+                              aria-label="Border color"
+                              value={typeof node.settings.borderColor === "string" ? node.settings.borderColor : baseScheme.border}
+                              onChange={(event) => update("borderColor", event.target.value)}
+                              onBlur={() => { lastField.current = ""; }}
+                            />
+                            {node.settings.borderColor ? (
+                              <button type="button" className="reset-override" onClick={() => update("borderColor", null)}>Reset</button>
+                            ) : (
+                              <code>Theme</code>
+                            )}
+                          </span>
+                        </label>
+                      </>
+                    )}
+                  </div>
+                </details>
                 <div className="inspector-actions">
                   <button
                     disabled={!selectedEntry?.index}
@@ -1362,12 +2607,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 </div>
                 <button
                   className="delete"
-                  onClick={() =>
-                    commit((draft) => {
-                      const entry = locate(draft, node.id);
-                      entry?.siblings.splice(entry.index, 1);
-                    }, selectedEntry?.parent?.id ?? "")
-                  }
+                  onClick={() => removeNode(node.id)}
                 >
                   Remove {String(names[node.type] ?? "component").toLowerCase()}
                 </button>
@@ -1378,6 +2618,36 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
           </aside>
         )}
       </div>
+      {contextMenu && !managed?.readOnly && (() => {
+        const targetEntry = locate(document, contextMenu.id);
+        if (!targetEntry) return null;
+        const targetNode = targetEntry.node;
+        const isSingleton = Boolean(registry.get(targetNode.type)?.singleton);
+        return (
+          <div
+            role="menu"
+            className="context-menu"
+            style={{ top: contextMenu.y, left: contextMenu.x }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button role="menuitem" onClick={() => { toggleEnabled(targetNode.id); setContextMenu(null); }}>
+              {targetNode.enabled ? "Hide" : "Show"}
+            </button>
+            <button role="menuitem" disabled={isSingleton} onClick={() => { duplicate(targetNode.id); setContextMenu(null); }}>
+              Duplicate
+            </button>
+            <button role="menuitem" disabled={targetEntry.index === 0} onClick={() => { reorder(targetNode.id, -1); setContextMenu(null); }}>
+              Move up
+            </button>
+            <button role="menuitem" disabled={targetEntry.index >= targetEntry.siblings.length - 1} onClick={() => { reorder(targetNode.id, 1); setContextMenu(null); }}>
+              Move down
+            </button>
+            <button role="menuitem" className="delete-item" onClick={() => { removeNode(targetNode.id); setContextMenu(null); }}>
+              Remove
+            </button>
+          </div>
+        );
+      })()}
     </div>
   );
 }

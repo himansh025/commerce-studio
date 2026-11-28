@@ -175,3 +175,77 @@ test("interactive components render deterministic time and safe modal content", 
 });
 
 test("commerce fixture previews never leak sample products into an unconfigured public store",()=>{const doc=createSample();doc.regions.body.push(instantiatePreset("product-grid",1),instantiatePreset("featured-product",1),instantiatePreset("collection-grid",1));const preview=renderStorefront(doc,{editor:true});assert.match(preview,/Sample daypack/);assert.match(preview,/\$79\.00/);assert.match(preview,/disabled type="button"/);assert.doesNotMatch(renderStorefront(doc),/Sample daypack/);});
+
+test("renders video, form, newsletter, share-button, before-after, product-comparison and responsive visibility", () => {
+  const doc = createSample();
+  const makeNode = (type: string, settings: Record<string, unknown>, slots: Record<string, any[]> = {}, responsive: Record<string, any> = {}) => ({
+    id: `${type}-1`,
+    type,
+    schemaVersion: 1,
+    enabled: true,
+    settings,
+    responsive,
+    bindings: {},
+    slots,
+  });
+
+  const videoSection = makeNode("video-section", { heading: "Watch", aspect: "16:9" }, {
+    media: [
+      makeNode("video", {
+        asset: "https://example.com/video.mp4",
+        mobileAsset: "https://example.com/video-mobile.mp4",
+        poster: "https://example.com/poster.jpg",
+        captions: "https://example.com/captions.vtt",
+        label: "Product tour",
+        playback: "manual",
+      }),
+    ],
+  });
+
+  const newsletter = makeNode("newsletter", { title: "Join us" }, {
+    form: [
+      makeNode("form", { action: "newsletter", submitLabel: "Subscribe", successText: "Subscribed" }, {
+        fields: [
+          makeNode("input", { key: "email", label: "Email", kind: "email", required: true }),
+          makeNode("input", { key: "topic", label: "Topic", kind: "select", choices: [{ value: "gear", label: "Gear" }] }),
+          makeNode("input", { key: "agree", label: "I agree", kind: "checkbox" }),
+        ],
+      }),
+    ],
+  });
+
+  const mobileImg = makeNode("image", {
+    asset: sampleAsset,
+    mobileAsset: "https://example.com/mobile.jpg",
+    alt: "Trail",
+    decorative: false,
+    fit: "cover",
+    ratio: "4:3",
+  }, {}, { mobile: { visible: false } });
+
+  const share = makeNode("share-button", { label: "Share page" });
+  const compare = makeNode("before-after", { before: sampleAsset, after: "https://example.com/after.jpg", label: "Compare", start: 40 });
+  const prodCompare = makeNode("product-comparison", { products: ["fixture:pack"] });
+  const customHtml = makeNode("custom-html", { body: parseRichText("Safe **HTML** <script>bad</script>") });
+  const mapSec = makeNode("map", { label: "Flagship", address: "123 Trail Way" });
+
+  doc.regions.body.push(videoSection, newsletter, mobileImg, share, compare, prodCompare, customHtml, mapSec);
+
+  const storefrontHtml = renderStorefront(doc);
+  assert.match(storefrontHtml, /<video class="video-media"/);
+  assert.match(storefrontHtml, /<track kind="captions"/);
+  assert.match(storefrontHtml, /<source media="\(max-width:639px\)" srcset="https:\/\/example\.com\/mobile\.jpg"/);
+  assert.match(storefrontHtml, /data-hide-0="true"/);
+  assert.match(storefrontHtml, /<label for="field-input-1">Email<\/label>/);
+  assert.match(storefrontHtml, /<select id="field-input-1"/);
+  assert.match(storefrontHtml, /data-share-button/);
+  assert.match(storefrontHtml, /type="range" min="0" max="100" value="40"/);
+  assert.match(storefrontHtml, /<strong>HTML<\/strong>/);
+  assert.match(storefrontHtml, /&lt;script&gt;bad&lt;\/script&gt;/);
+  assert.match(storefrontHtml, /123 Trail Way/);
+
+  const editorHtml = renderStorefront(doc, { editor: true });
+  assert.match(editorHtml, /Compare products/);
+  assert.match(editorHtml, /<button class="cta primary" type="button" disabled>Subscribe<\/button>/);
+  assert.doesNotMatch(editorHtml, /<script>/);
+});

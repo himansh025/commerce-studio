@@ -32,6 +32,11 @@ const content = [
   "countdown",
   "popup",
   "tooltip",
+  "video",
+  "form",
+  "input",
+  "share-button",
+  "embed",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -121,6 +126,7 @@ const layoutSettings = {
   flow: z.enum(["row", "column", "grid"]),
   gap: z.number().int().min(0).max(96),
   alignment: axis,
+  distribution: z.enum(["start", "center", "end", "space-between"]),
   wrap: z.boolean(),
   columns: z.number().int().min(1).max(12),
 };
@@ -128,7 +134,7 @@ const containerDefinition = {
   kind: "block",
   version: 1,
   settings: layoutSettings,
-  responsive: ["flow", "gap", "alignment", "wrap", "columns"],
+  responsive: ["flow", "gap", "alignment", "distribution", "wrap", "columns"],
   slots: { children: { accepts: content, min: 0, max: 50 } },
 } satisfies Definition;
 
@@ -153,7 +159,38 @@ const commerceSettings: Record<string, Record<string,z.ZodType>> = {
   "collection-link": {label: z.string().max(250)},
 };
 export const commerceDefaults: Record<string, Node["settings"]> = {"product-image":{"ratio":"1:1","fit":"contain"},"product-title":{"level":2,"linkToProduct":true},"product-price":{"showCompareAt":true},"product-description":{"truncate":0},"product-rating":{"showCount":true},"product-sku":{"prefix":"SKU: "},"stock-status":{"availableText":"In stock","unavailableText":"Sold out"},"vendor":{"prefix":""},"discount":{"mode":"percent"},"variant-picker":{"display":"select","showUnavailable":true},"quantity":{"minimum":1,"maximum":10,"step":1},"add-to-cart":{"label":"Add to cart","quantity":1},"collection-image":{"ratio":"4:3","fit":"cover"},"collection-title":{"level":2,"linkToCollection":true},"collection-description":{"truncate":0},"collection-link":{"label":"View collection"}};
-export const registry: Registry = new Map<string, Definition>([
+const hexColor = z.string().regex(/^#[\da-f]{6}$/i).nullable();
+export const styleSettings = {
+  visible: z.boolean(),
+  widthMode: z.enum(["fit", "fill", "fixed"]),
+  fixedWidth: z.number().int().min(1).max(1920),
+  selfAlign: z.enum(["auto", "start", "center", "end", "stretch"]),
+  scheme: z.enum(["inherit", "base", "inverse", "accent"]),
+  textTone: z.enum(["inherit", "default", "muted", "accent"]),
+  textAlign: z.enum(["inherit", "start", "center", "end"]),
+  typographyRole: z.enum(["inherit", "body", "heading", "label"]),
+  surfaceColor: hexColor,
+  textColor: hexColor,
+  overlayColor: hexColor,
+  fontSize: z.number().int().min(12).max(96),
+  fontWeight: z.enum(["inherit", "normal", "medium", "semibold", "bold"]),
+  borderStyle: z.enum(["none", "solid"]),
+  borderColor: hexColor,
+  borderWidth: z.number().int().min(0).max(4),
+  radius: z.enum(["inherit", "none", "sm", "md", "lg", "pill"]),
+  shadow: z.enum(["inherit", "none", "sm", "md"]),
+  padding: z.number().int().min(0).max(64),
+} satisfies Record<string, z.ZodType>;
+
+function withStyle(def: Definition): Definition {
+  return {
+    ...def,
+    settings: { ...styleSettings, ...def.settings },
+    responsive: Array.from(new Set([...(def.responsive ?? []), "visible", "widthMode", "fixedWidth", "selfAlign", "fontSize", "padding"])),
+  };
+}
+
+export const registry: Registry = new Map<string, Definition>((([
   [
     "hero",
     {
@@ -179,8 +216,13 @@ export const registry: Registry = new Map<string, Definition>([
       settings: {
         width: z.enum(["contained", "full"]),
         flow: z.enum(["row", "column", "grid"]),
+        gap: z.number().int().min(0).max(96),
+        alignment: axis,
+        distribution: z.enum(["start", "center", "end", "space-between"]),
+        wrap: z.boolean(),
+        columns: z.number().int().min(1).max(12),
       },
-      responsive: ["width", "flow"],
+      responsive: ["width", "flow", "gap", "alignment", "distribution", "wrap", "columns"],
       slots: { body: { accepts: content, min: 0, max: 50 } },
     },
   ],
@@ -381,6 +423,9 @@ export const registry: Registry = new Map<string, Definition>([
       settings: {
         text: z.string().max(250),
         tone: z.enum(["neutral", "accent", "success"]),
+        placement: z.enum(["flow", "corner"]),
+        cornerInline: z.enum(["start", "end"]),
+        cornerBlock: z.enum(["start", "end"]),
       },
       bindings: { text: textBinding },
     },
@@ -477,7 +522,85 @@ export const registry: Registry = new Map<string, Definition>([
       responsive: ["fit", "ratio", "focalX", "focalY"],
     },
   ],
-]);
+  ["video", {
+    kind: "block", version: 1,
+    settings: {
+      asset: z.url({ protocol: /^https$/ }).nullable(),
+      mobileAsset: z.url({ protocol: /^https$/ }).nullable(),
+      poster: z.url({ protocol: /^https$/ }).nullable(),
+      captions: z.url({ protocol: /^https$/ }).nullable(),
+      label: z.string().max(250),
+      playback: z.enum(["controls", "muted-loop"]),
+    },
+  }],
+  ["video-section", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { heading: z.string().max(250), aspect: z.enum(["16:9", "4:3", "1:1"]) },
+    slots: { media: { accepts: ["video"], min: 1, max: 1 } },
+  }],
+  ["form", {
+    kind: "block", version: 1,
+    settings: {
+      action: z.enum(["contact", "newsletter"]),
+      submitLabel: z.string().max(250),
+      successText: z.string().max(250),
+    },
+    slots: { fields: { accepts: ["input"], min: 1, max: 12 } },
+  }],
+  ["input", {
+    kind: "block", version: 1,
+    settings: {
+      kind: z.enum(["text", "email", "tel", "textarea", "select", "checkbox"]),
+      key: z.string().max(80),
+      label: z.string().max(250),
+      placeholder: z.string().max(250),
+      required: z.boolean(),
+      choices: z.array(z.strictObject({ value: z.string().max(100), label: z.string().max(250) })).max(30),
+    },
+  }],
+  ["newsletter", {
+    kind: "section", version: 1, regions: ["body", "footer"],
+    settings: { title: z.string().max(250) },
+    slots: { form: { accepts: ["form", "heading", "paragraph"], min: 1, max: 4 } },
+  }],
+  ["share-button", {
+    kind: "block", version: 1,
+    settings: { label: z.string().max(250) },
+  }],
+  ["embed", {
+    kind: "block", version: 1,
+    settings: { label: z.string().max(250), ratio: z.enum(["16:9", "4:3", "1:1"]) },
+  }],
+  ["before-after", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: {
+      before: nullableId,
+      after: nullableId,
+      label: z.string().max(250),
+      start: z.number().int().min(0).max(100),
+    },
+  }],
+  ["map", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { label: z.string().max(250), address: z.string().max(500) },
+  }],
+  ["blog-posts", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { heading: z.string().max(250), columns: z.number().int().min(1).max(4) },
+    responsive: ["columns"],
+  }],
+  ["parallax-hero", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: {
+      minHeight: z.number().int().min(160).max(900),
+      background,
+      alignment: axis,
+      overlayOpacity: z.number().int().min(0).max(80),
+    },
+    responsive: ["minHeight", "alignment"],
+    slots: { foreground: { accepts: content, min: 1, max: 20 } },
+  }],
+] as [string, Definition][]).map(([key, def]) => [key, withStyle(def)])));
 
 type Blueprint = Omit<Node, "id" | "slots"> & {
   slots: Record<string, Blueprint[]>;
@@ -676,6 +799,50 @@ const presets = [
       { flow: "column", width: "contained" },
       { body: [] },
     ),
+  },
+  {
+    id: "newsletter",
+    version: 1,
+    root: blueprint("newsletter", { title: "Subscribe for updates" }, {
+      form: [
+        blueprint("form", { action: "newsletter", submitLabel: "Subscribe", successText: "You are subscribed." }, {
+          fields: [blueprint("input", { kind: "email", key: "email", label: "Email address", placeholder: "you@example.com", required: true, choices: [] })],
+        }),
+      ],
+    }),
+  },
+  {
+    id: "contact-form",
+    version: 1,
+    root: blueprint("custom-layout", { width: "contained", flow: "column" }, {
+      body: [
+        titleBlock("Get in touch"),
+        blueprint("form", { action: "contact", submitLabel: "Send message", successText: "Message received." }, {
+          fields: [
+            blueprint("input", { kind: "text", key: "name", label: "Name", placeholder: "Your name", required: true, choices: [] }),
+            blueprint("input", { kind: "email", key: "email", label: "Email", placeholder: "you@example.com", required: true, choices: [] }),
+            blueprint("input", { kind: "textarea", key: "message", label: "Message", placeholder: "How can we help?", required: true, choices: [] }),
+          ],
+        }),
+      ],
+    }),
+  },
+  {
+    id: "video-section",
+    version: 1,
+    root: blueprint("video-section", { heading: "Featured video", aspect: "16:9" }, {
+      media: [blueprint("video", { asset: null, mobileAsset: null, poster: null, captions: null, label: "Featured video", playback: "controls" })],
+    }),
+  },
+  {
+    id: "before-after",
+    version: 1,
+    root: blueprint("before-after", { before: "6d2822a9-2c12-4c55-9465-d7889f6bc989", after: "6d2822a9-2c12-4c55-9465-d7889f6bc989", label: "Compare", start: 50 }),
+  },
+  {
+    id: "map",
+    version: 1,
+    root: blueprint("map", { label: "Visit our store", address: "123 Market Street" }),
   },
 ] as const;
 
