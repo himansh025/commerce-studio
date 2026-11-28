@@ -22,6 +22,10 @@ const content = [
   "icon",
   "image",
   "accordion",
+  "review",
+  "icon-button",
+  "button-group",
+  "social-icons",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -139,6 +143,57 @@ export const registry: Registry = new Map<string, Definition>([
       slots: { body: { accepts: content, min: 1, max: 12 } },
     },
   ],
+  ["testimonials", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: {
+      entries: z.array(z.strictObject({ quote: z.string().max(5000), author: z.string().max(250) })).min(1).max(12),
+      columns: z.number().int().min(1).max(3),
+    },
+    responsive: ["columns"],
+  }],
+  ["specifications", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { rows: z.array(z.strictObject({ label: z.string().max(250), value: z.string().max(5000) })).max(30) },
+  }],
+  ["size-guide", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: {
+      unit: z.enum(["cm", "in"]),
+      rows: z.array(z.strictObject({ label: z.string().max(250), chest: z.string().max(250), waist: z.string().max(250) })).max(30),
+    },
+  }],
+  ["logo-list", {
+    kind: "section", version: 1, regions: ["body"],
+    settings: { columns: z.number().int().min(1).max(6) },
+    responsive: ["columns"],
+    slots: { images: { accepts: ["image"], min: 1, max: 16 } },
+  }],
+  ["review", {
+    kind: "block", version: 1,
+    settings: { quote: z.string().max(5000), author: z.string().max(250) },
+  }],
+  ["icon-button", {
+    kind: "block", version: 1,
+    settings: { icon: z.enum(["star", "check", "arrow", "heart"]), label: z.string().max(250), href },
+    bindings: { label: textBinding },
+  }],
+  ["button-group", {
+    kind: "block", version: 1,
+    settings: { gap: z.number().int().min(0).max(96), alignment: z.enum(["start", "center", "end"]) },
+    responsive: ["gap", "alignment"],
+    slots: { actions: { accepts: ["button", "icon-button"], min: 1, max: 4 } },
+  }],
+  ["social-icons", {
+    kind: "block", version: 1,
+    settings: {
+      channels: z.array(z.strictObject({
+        channel: z.enum(["Instagram", "Facebook", "YouTube", "TikTok", "Pinterest", "LinkedIn", "X", "Threads"]),
+        url: z.url({ protocol: /^https$/ }),
+      })).max(8),
+      size: z.number().int().min(16).max(48),
+    },
+    responsive: ["size"],
+  }],
   ["group", containerDefinition],
   ["row", containerDefinition],
   ["column", containerDefinition],
@@ -342,7 +397,53 @@ const presetImage = () => blueprint("image", {
 });
 const gallery = blueprint("gallery", { columns: 3, gap: 16 }, { media: [presetImage()] });
 gallery.responsive = { mobile: { columns: 2 }, tablet: { columns: 3 }, desktop: { columns: 4 } };
+const titleBlock = (text: string) => blueprint("heading", { text, level: 2, scale: "heading" });
+const copyBlock = (text: string) => blueprint("paragraph", { text, alignment: "start" });
+const actionBlock = (label: string) => blueprint("button", { label, href: null, style: "primary", newTab: false });
+const columnBlock = (children: Blueprint[]) => blueprint("column", { flow: "column", gap: 16, alignment: "start" }, { children });
+const layoutPreset = (id: string, children: Blueprint[]) => ({
+  id, version: 1, root: blueprint("custom-layout", { width: "contained", flow: "column" }, { body: children }),
+});
+const rowBlock = (children: Blueprint[]) => {
+  const row = blueprint("row", { flow: "row", gap: 24, alignment: "stretch", wrap: true }, { children });
+  row.responsive = { mobile: { flow: "column" }, tablet: { flow: "row" } };
+  return row;
+};
+const gridBlock = (children: Blueprint[], columns: number) => {
+  const grid = blueprint("grid", { flow: "grid", gap: 24, alignment: "stretch", columns }, { children });
+  grid.responsive = { mobile: { columns: 1 }, tablet: { columns: Math.min(columns, 2) }, desktop: { columns } };
+  return grid;
+};
+const testimonials = blueprint("testimonials", { entries: [{ quote: "", author: "" }], columns: 3 });
+testimonials.responsive = { mobile: { columns: 1 }, tablet: { columns: 2 }, desktop: { columns: 3 } };
+const logos = blueprint("logo-list", { columns: 6 }, { images: [blueprint("image", { asset: null, fit: "contain", ratio: "4:3", alt: null })] });
+logos.responsive = { mobile: { columns: 2 }, tablet: { columns: 4 }, desktop: { columns: 6 } };
 const presets = [
+  { id: "testimonials", version: 1, root: testimonials },
+  { id: "specifications", version: 1, root: blueprint("specifications", { rows: [] }) },
+  { id: "size-guide", version: 1, root: blueprint("size-guide", { unit: "cm", rows: [] }) },
+  { id: "logo-list", version: 1, root: logos },
+  layoutPreset("two-columns", [rowBlock([
+    columnBlock([titleBlock("Our story"), copyBlock("Introduce your brand.")]),
+    columnBlock([titleBlock("Our approach"), copyBlock("Describe what makes your products different.")]),
+  ])]),
+  layoutPreset("three-cards", [gridBlock(Array.from({ length: 3 }, (_, i) =>
+    columnBlock([presetImage(), titleBlock("Collection " + (i + 1)), actionBlock("Explore")])), 3)]),
+  layoutPreset("multirow", [
+    rowBlock([presetImage(), columnBlock([titleBlock("Discover"), copyBlock("Tell your story."), actionBlock("Explore")])]),
+    rowBlock([presetImage(), columnBlock([titleBlock("Learn more"), copyBlock("Introduce another collection.")])]),
+  ]),
+  layoutPreset("brand-story", [titleBlock("Our story"), copyBlock("Share the inspiration behind your brand."), presetImage()]),
+  layoutPreset("spacer-section", [blueprint("spacer", { space: 24 })]),
+  layoutPreset("badge-row", [rowBlock(["New", "Featured", "Explore"].map(text => blueprint("badge", { text, tone: "neutral" })))]),
+  layoutPreset("two-actions", [titleBlock("Find your next favorite"), blueprint("button-group", { gap: 8, alignment: "start" }, {
+    actions: [actionBlock("Explore"), blueprint("icon-button", { icon: "arrow", label: "Learn more", href: null })],
+  })]),
+  layoutPreset("social-links-content", [titleBlock("Follow us"), blueprint("social-icons", { channels: [], size: 24 })]),
+  layoutPreset("quote-feature", [blueprint("review", { quote: "", author: "" })]),
+  { id: "hero-split", version: 1, root: blueprint("hero", { minHeight: 360, background: { kind: "none" }, alignment: "stretch", overlayOpacity: 0 }, {
+    foreground: [rowBlock([presetImage(), columnBlock([titleBlock("Explore the collection"), copyBlock("Find your next favorite."), actionBlock("Shop now")])])],
+  }) },
   {
     id: "image-with-text",
     version: 1,
@@ -402,6 +503,8 @@ const presets = [
   },
 ] as const;
 
+// The editor consumes the public preset descriptors directly.
+export const sectionPresets = presets.map(preset => ({ id: preset.id, version: preset.version, type: preset.root.type }));
 export function createNodeId(): string {
   // getRandomValues is available when Studio is viewed over HTTP on a local network.
   const bytes = crypto.getRandomValues(new Uint8Array(16));
