@@ -1,0 +1,3 @@
+# Database schema
+
+Proposed PostgreSQL tables: tenants(id), memberships(tenant_id,user_id,role), themes(id,tenant_id,manifest_version), templates(id,tenant_id,theme_id,kind), pages(id,tenant_id,template_id,slug), assets(id,tenant_id,hash,state), revisions(id,tenant_id,theme_id,parent_id,document_jsonb,created_by), releases(id,tenant_id,theme_id,revision_id,published_at), active_release(tenant_id,release_id). Use tenant-scoped foreign keys and unique slug constraints. Index tenant/theme/revision and asset hash. Immutable release snapshots include template/token versions. Transactions protect revision head and active pointer. Final SQL and RLS policy require review.
