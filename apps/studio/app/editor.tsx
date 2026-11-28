@@ -7,6 +7,7 @@ import {
   instantiatePreset,
   moveNode,
   registry,
+  sectionPresets,
 } from "@commerce-studio/registry";
 import type { DropPosition } from "@commerce-studio/registry";
 import { validateDocument } from "@commerce-studio/schema";
@@ -40,7 +41,19 @@ const names: Record<string, string> = {
   gallery: "Gallery",
   faq: "FAQ",
   accordion: "Accordion",
+  testimonials: "Testimonials",
+  specifications: "Specifications",
+  "size-guide": "Size guide",
+  "logo-list": "Logo list",
+  review: "Review",
+  "icon-button": "Icon button",
+  "button-group": "Button group",
+  "social-icons": "Social icons",
 };
+function presetLabel(id: string, type: string) {
+  if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
+  return id.charAt(0).toUpperCase() + id.slice(1).replaceAll("-", " ");
+}
 const widths = { Desktop: 1440, Tablet: 768, Mobile: 390 } as const;
 type Device = keyof typeof widths;
 type History = { past: Document[]; current: Document; future: Document[] };
@@ -87,6 +100,10 @@ function block(type: string): Node {
     icon: { key: "star", size: 24, label: "" },
     badge: { text: "New", tone: "accent" },
     accordion: { label: "Add a question", defaultOpen: false },
+    review: { quote: "", author: "" },
+    "icon-button": { icon: "arrow", label: "Details", href: null },
+    "button-group": { gap: 8, alignment: "start" },
+    "social-icons": { channels: [], size: 24 },
     image: {
       asset: sampleAsset,
       alt: "Mountain peaks under clouds",
@@ -107,7 +124,7 @@ function block(type: string): Node {
     slots: Object.fromEntries(
       Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
         name,
-        type === "accordion" && name === "body" ? [block("paragraph")] : [],
+        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : [],
       ]),
     ),
   };
@@ -146,6 +163,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [saving, setSaving] = useState(false);
   const latest = useRef(document);
   const [target, setTarget] = useState("");
+  const [catalogQuery, setCatalogQuery] = useState("");
   const [slotChoice, setSlotChoice] = useState<{ id: string; name: string } | null>(null);
   const [canvasWidth, setCanvasWidth] = useState(840);
   const canvas = useRef<HTMLDivElement>(null);
@@ -640,7 +658,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 <button
                   key={item}
                   aria-pressed={tab === item}
-                  onClick={() => setTab(item)}
+                  onClick={() => { setTab(item); setCatalogQuery(""); }}
                 >
                   {item}
                 </button>
@@ -652,39 +670,12 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 <ul className="tree">{tree(document.regions.body)}</ul>
                 <div className="library">
                   <div className="tree-heading">Add a section</div>
-                  <button
-                    aria-label="Add Hero section"
-                    onClick={() => addSection("hero-centered")}
-                  >
-                    <span>▧</span>Hero<span>+</span>
-                  </button>
-                  <button
-                    aria-label="Add Custom layout section"
-                    onClick={() => addSection("custom-layout-empty")}
-                  >
-                    <span>▤</span>Custom layout<span>+</span>
-                  </button>
-                  <button
-                    aria-label="Add Announcement section"
-                    onClick={() => addSection("announcement")}
-                  >
-                    <span>▰</span>Announcement<span>+</span>
-                  </button>
-                  <button
-                    aria-label="Add Promotional banner section"
-                    onClick={() => addSection("promotional-banner")}
-                  >
-                    <span>▧</span>Promotional banner<span>+</span>
-                  </button>
-                  <button aria-label="Add Image with text section" onClick={() => addSection("image-with-text")}>
-                    <span>▥</span>Image with text<span>+</span>
-                  </button>
-                  <button aria-label="Add Gallery section" onClick={() => addSection("gallery")}>
-                    <span>▦</span>Gallery<span>+</span>
-                  </button>
-                  <button aria-label="Add FAQ section" onClick={() => addSection("faq")}>
-                    <span>☷</span>FAQ<span>+</span>
-                  </button>
+                  <input aria-label="Search sections" className="catalog-search" placeholder="Search sections and presets" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
+                  {sectionPresets.filter(preset => presetLabel(preset.id, preset.type).toLowerCase().includes(catalogQuery.trim().toLowerCase())).map(preset => (
+                    <button key={preset.id} aria-label={`Add ${presetLabel(preset.id, preset.type)} section`} onClick={() => addSection(preset.id)}>
+                      <span>▧</span>{presetLabel(preset.id, preset.type)}<span>+</span>
+                    </button>
+                  ))}
                 </div>
               </>
             ) : (
@@ -702,7 +693,8 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </select>
                   </label>
                 )}
-                {allowed.map((type) => (
+                <input aria-label="Search blocks" className="catalog-search" placeholder="Search blocks" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
+                {allowed.filter(type => (names[type] ?? type).toLowerCase().includes(catalogQuery.trim().toLowerCase())).map((type) => (
                   <button
                     key={type}
                     aria-label={`Add ${names[type]} block`}
@@ -773,6 +765,50 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
                 {node.type === "faq" && textField("heading", "Section heading")}
+                {node.type === "review" && (
+                  <>
+                    <label>Quotation<textarea rows={5} maxLength={5000} value={String(node.settings.quote ?? "")} onChange={event => update("quote", event.target.value)} /></label>
+                    {textField("author", "Attribution")}
+                  </>
+                )}
+                {node.type === "testimonials" && (
+                  <RecordFields key={node.id + JSON.stringify(node.settings.entries)} label="Customer quotations" fields={["quote", "author"]} value={node.settings.entries} limit={12} minimum={1} onApply={value => update("entries", value)} />
+                )}
+                {node.type === "specifications" && (
+                  <RecordFields key={node.id + JSON.stringify(node.settings.rows)} label="Specifications" fields={["label", "value"]} value={node.settings.rows} limit={30} onApply={value => update("rows", value)} />
+                )}
+                {node.type === "size-guide" && (
+                  <>
+                    <label>Unit<select value={String(node.settings.unit ?? "cm")} onChange={event => update("unit", event.target.value)}><option value="cm">cm</option><option value="in">in</option></select></label>
+                    <RecordFields key={node.id + JSON.stringify(node.settings.rows)} label="Measurements" fields={["label", "chest", "waist"]} value={node.settings.rows} limit={30} onApply={value => update("rows", value)} />
+                  </>
+                )}
+                {(node.type === "testimonials" || node.type === "logo-list") && (
+                  <label>{device} columns<select value={String(responsiveSettings.columns ?? 3)} onChange={event => update("columns", Number(event.target.value), scope)}>
+                    {Array.from({length: node.type === "logo-list" ? 6 : 3}, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                  </select></label>
+                )}
+                {node.type === "button-group" && (
+                  <>
+                    <label>{device} gap<input type="range" min="0" max="96" value={Number(responsiveSettings.gap ?? 8)} onChange={event => update("gap", Number(event.target.value), scope)} /></label>
+                    <label>{device} alignment<select value={String(responsiveSettings.alignment ?? "start")} onChange={event => update("alignment", event.target.value, scope)}><option value="start">Start</option><option value="center">Center</option><option value="end">End</option></select></label>
+                  </>
+                )}
+                {node.type === "icon-button" && (
+                  <>
+                    {textField("label", "Accessible label")}
+                    <label>Icon<select value={String(node.settings.icon ?? "arrow")} onChange={event => update("icon", event.target.value)}>
+                      <option value="arrow">Arrow</option><option value="heart">Heart</option><option value="check">Check</option><option value="star">Star</option>
+                    </select></label>
+                    <ButtonDestination key={node.id + String(node.settings.href)} label="Button destination" value={typeof node.settings.href === "string" ? node.settings.href : ""} onApply={value => update("href", value || null)} />
+                  </>
+                )}
+                {node.type === "social-icons" && (
+                  <>
+                    <RecordFields key={node.id + JSON.stringify(node.settings.channels)} label="Social links" fields={["channel", "url"]} value={node.settings.channels} limit={8} onApply={value => update("channels", value)} />
+                    <label>{device} icon size<input type="range" min="16" max="48" value={Number(responsiveSettings.size ?? 24)} onChange={event => update("size", Number(event.target.value), scope)} /></label>
+                  </>
+                )}
                 {node.type === "accordion" && (
                   <>
                     {textField("label", "Question")}
@@ -1286,4 +1322,47 @@ function ButtonDestination({
       {error && <p role="alert">{error}</p>}
     </form>
   );
+}
+
+// Repeated structured settings use editable rows, not executable text or HTML.
+function RecordFields({ label, fields, value, limit, minimum = 0, onApply }: {
+  label: string;
+  fields: readonly string[];
+  value: unknown;
+  limit: number;
+  minimum?: number;
+  onApply: (rows: Record<string, string>[]) => void;
+}) {
+  const blank = () => Object.fromEntries(fields.map(field => [field, ""]));
+  const [rows, setRows] = useState<Record<string, string>[]>(() =>
+    Array.isArray(value) ? value.map(item => Object.fromEntries(fields.map(field =>
+      [field, typeof item?.[field] === "string" ? item[field] : ""]))) : []);
+  const [error, setError] = useState("");
+  return <form className="record-fields" onSubmit={event => {
+    event.preventDefault();
+    if (fields.includes("channel")) {
+      for (const row of rows) {
+        if (!["Instagram", "Facebook", "YouTube", "TikTok", "Pinterest", "LinkedIn", "X", "Threads"].includes(row.channel ?? "") || URL.parse(row.url ?? "")?.protocol !== "https:") {
+          setError("Choose a channel and enter a valid HTTPS URL.");
+          return;
+        }
+      }
+    }
+    setError("");
+    onApply(rows);
+  }}>
+    <h3>{label}</h3>
+    {rows.map((row, i) => <fieldset key={i}>
+      <legend>Entry {i + 1}</legend>
+      {fields.map(field => <label key={field}>{field}
+        {field === "channel" ? <select value={row[field] ?? ""} onChange={event => setRows(current => current.map((r, n) => n === i ? {...r, [field]: event.target.value} : r))}>
+          <option value="">Choose channel</option>{["Instagram", "Facebook", "YouTube", "TikTok", "Pinterest", "LinkedIn", "X", "Threads"].map(name => <option key={name}>{name}</option>)}
+        </select> : <textarea rows={field === "quote" || field === "value" ? 3 : 1} maxLength={field === "quote" || field === "value" ? 5000 : 250} value={row[field] ?? ""} onChange={event => setRows(current => current.map((r, n) => n === i ? {...r, [field]: event.target.value} : r))} />}
+      </label>)}
+      <button type="button" disabled={rows.length <= minimum} onClick={() => setRows(current => current.filter((_, n) => n !== i))}>Remove entry</button>
+    </fieldset>)}
+    <button type="button" disabled={rows.length >= limit} onClick={() => setRows(current => [...current, blank()])}>Add entry</button>
+    <button type="submit" className="secondary-button">Apply {label.toLowerCase()}</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
 }

@@ -573,3 +573,5 @@ textarea:focus-visible {
 
 .layer.drop-before{box-shadow:inset 0 2px #7357e8}
 .layer.drop-after{box-shadow:inset 0 -2px #7357e8}
+
+.catalog-search{width:100%;min-width:0;padding:9px;border:1px solid #d3d5dd;border-radius:6px;margin:6px 0 10px}.record-fields{display:grid;gap:10px}.record-fields fieldset{min-width:0;border:1px solid #d3d5dd;border-radius:6px;padding:10px}.record-fields h3{font-size:13px;margin:0}.record-fields textarea{width:100%;resize:vertical}
