@@ -25,3 +25,33 @@ test("escapes merchant text and declines unsupported link schemes", () => {
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>|href="javascript:/);
 });
+
+test("renders decorative and layout blocks with semantic markup", () => {
+  const sample = createSample();
+  const group = sample.regions.body[0]!.slots.foreground![0]!;
+  group.type = "grid";
+  group.settings.flow = "grid";
+  const template = group.slots.children![0]!;
+  group.slots.children = [
+    {
+      ...template,
+      type: "divider",
+      settings: { orientation: "vertical", thickness: 3 },
+    },
+    {
+      ...template,
+      type: "badge",
+      settings: { text: "New <item>", tone: "success" },
+    },
+    {
+      ...template,
+      type: "link",
+      settings: { label: "Browse", href: "https://example.com" },
+    },
+  ];
+  const html = renderStorefront(sample);
+  assert.match(html, /--grid0:1;.*--grid2:3/);
+  assert.match(html, /role="separator" aria-orientation="vertical"/);
+  assert.match(html, /New &lt;item&gt;/);
+  assert.match(html, /<a class="plain-link"/);
+});

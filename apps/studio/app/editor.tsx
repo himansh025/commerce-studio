@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
-import { instantiatePreset, registry } from "@commerce-studio/registry";
+import type { DragEvent, ReactNode, SyntheticEvent } from "react";
+import {
+  createNodeId,
+  instantiatePreset,
+  registry,
+} from "@commerce-studio/registry";
 import { validateDocument } from "@commerce-studio/schema";
 import type { Document, Node } from "@commerce-studio/schema";
 import {
@@ -20,6 +24,16 @@ const names: Record<string, string> = {
   button: "Button",
   image: "Image",
   "custom-layout": "Custom layout",
+  row: "Row",
+  column: "Column",
+  grid: "Grid",
+  spacer: "Spacer",
+  divider: "Divider",
+  link: "Link",
+  icon: "Icon",
+  badge: "Badge",
+  announcement: "Announcement",
+  "promotional-banner": "Promotional banner",
 };
 const widths = { Desktop: 1440, Tablet: 768, Mobile: 390 } as const;
 type Device = keyof typeof widths;
@@ -58,6 +72,14 @@ function block(type: string): Node {
     paragraph: { text: "Add your text here." },
     button: { label: "Learn more", href: null, style: "primary" },
     group: { flow: "column", gap: 16, alignment: "start" },
+    row: { flow: "row", gap: 16, alignment: "start", wrap: true },
+    column: { flow: "column", gap: 16, alignment: "start" },
+    grid: { flow: "grid", gap: 16, alignment: "stretch" },
+    spacer: { space: 16 },
+    divider: { thickness: 1, orientation: "horizontal" },
+    link: { label: "Learn more", href: null },
+    icon: { key: "star", size: 24, label: "" },
+    badge: { text: "New", tone: "accent" },
     image: {
       asset: sampleAsset,
       alt: "Mountain peaks under clouds",
@@ -65,14 +87,19 @@ function block(type: string): Node {
     },
   };
   return {
-    id: crypto.randomUUID(),
+    id: createNodeId(),
     type,
     schemaVersion: 1,
     enabled: true,
     settings: defaults[type] ?? {},
-    responsive: {},
+    responsive:
+      type === "row"
+        ? { mobile: { flow: "column" }, tablet: { flow: "row" } }
+        : {},
     bindings: {},
-    slots: type === "group" ? { children: [] } : {},
+    slots: Object.fromEntries(
+      Object.keys(registry.get(type)?.slots ?? {}).map((name) => [name, []]),
+    ),
   };
 }
 
@@ -112,6 +139,8 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const [canvasWidth, setCanvasWidth] = useState(840);
   const canvas = useRef<HTMLDivElement>(null);
   const lastField = useRef("");
+  const lastCanvasSelection = useRef("");
+  const canvasScroll = useRef(0);
   const selectedEntry = locate(document, selected);
   const node = selectedEntry?.node;
   const container =
@@ -124,6 +153,61 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     [];
   const width = widths[device];
   const scale = Math.min(1, canvasWidth / width);
+  const scope =
+    device === "Desktop"
+      ? "desktop"
+      : device === "Tablet"
+        ? "tablet"
+        : "mobile";
+  const responsiveSettings = {
+    ...node?.settings,
+    ...node?.responsive.mobile,
+    ...(scope !== "mobile" && node?.responsive.tablet),
+    ...(scope === "desktop" && node?.responsive.desktop),
+  };
+  const sectionHeight = Number(responsiveSettings.minHeight ?? 360);
+  const containerBlock =
+    !!node && ["group", "row", "column", "grid"].includes(node.type);
+  const layout = String(
+    responsiveSettings.flow ??
+      (node?.type === "grid"
+        ? "grid"
+        : node?.type === "row"
+          ? "row"
+          : "column"),
+  );
+
+  function connectCanvas(event: SyntheticEvent<HTMLIFrameElement>) {
+    if (preview) return;
+    const frame = event.currentTarget;
+    const frameDocument = frame.contentDocument;
+    if (!frameDocument) return;
+    const scroll = frameDocument.scrollingElement;
+    if (scroll) scroll.scrollTop = canvasScroll.current;
+    if (lastCanvasSelection.current !== selected) {
+      const selectedElement = frameDocument.querySelector("[data-selected]");
+      if (selectedElement) {
+        selectedElement.scrollIntoView({ block: "nearest" });
+        lastCanvasSelection.current = selected;
+      }
+    }
+    canvasScroll.current = scroll?.scrollTop ?? 0;
+    frameDocument.addEventListener(
+      "scroll",
+      () => {
+        canvasScroll.current = scroll?.scrollTop ?? 0;
+      },
+      { passive: true },
+    );
+    frameDocument.addEventListener("click", (event) => {
+      const element = event.target as Element | null;
+      const id = element?.closest("[data-node]")?.getAttribute("data-node");
+      if (!id) return;
+      lastField.current = "";
+      select(id);
+      setTab("Sections");
+    });
+  }
 
   const local = !managed;
   useEffect(() => {
@@ -180,13 +264,25 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
     setMessage("Unsaved changes");
   }
 
-  function update(name: string, value: Node["settings"][string]) {
+  function update(
+    name: string,
+    value: Node["settings"][string],
+    breakpoint?: typeof scope,
+  ) {
     if (!node) return;
-    const field = node.id + ":" + name;
+    const field = node.id + ":" + name + (breakpoint ? ":" + breakpoint : "");
     commit(
       (draft) => {
         const current = locate(draft, node.id)?.node;
-        if (current) current.settings[name] = value;
+        if (!current) return;
+        if (breakpoint) {
+          current.responsive[breakpoint] = {
+            ...current.responsive[breakpoint],
+            [name]: value,
+          };
+        } else {
+          current.settings[name] = value;
+        }
       },
       undefined,
       field,
@@ -480,11 +576,29 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 <ul className="tree">{tree(document.regions.body)}</ul>
                 <div className="library">
                   <div className="tree-heading">Add a section</div>
-                  <button onClick={() => addSection("hero-centered")}>
+                  <button
+                    aria-label="Add Hero section"
+                    onClick={() => addSection("hero-centered")}
+                  >
                     <span>▧</span>Hero<span>+</span>
                   </button>
-                  <button onClick={() => addSection("custom-layout-empty")}>
+                  <button
+                    aria-label="Add Custom layout section"
+                    onClick={() => addSection("custom-layout-empty")}
+                  >
                     <span>▤</span>Custom layout<span>+</span>
+                  </button>
+                  <button
+                    aria-label="Add Announcement section"
+                    onClick={() => addSection("announcement")}
+                  >
+                    <span>▰</span>Announcement<span>+</span>
+                  </button>
+                  <button
+                    aria-label="Add Promotional banner section"
+                    onClick={() => addSection("promotional-banner")}
+                  >
+                    <span>▧</span>Promotional banner<span>+</span>
                   </button>
                 </div>
               </>
@@ -496,7 +610,11 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     : "Select a section or group"}
                 </div>
                 {allowed.map((type) => (
-                  <button key={type} onClick={() => addBlock(type)}>
+                  <button
+                    key={type}
+                    aria-label={`Add ${names[type]} block`}
+                    onClick={() => addBlock(type)}
+                  >
                     <span>◇</span>
                     {names[type]}
                     <span>+</span>
@@ -525,7 +643,8 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 <iframe
                   key={preview ? "preview" : "editor"}
                   title="Storefront canvas"
-                  sandbox=""
+                  sandbox={preview ? "" : "allow-same-origin"}
+                  onLoad={connectCanvas}
                   style={{ width, height: 865, transform: `scale(${scale})` }}
                   srcDoc={renderStorefront(document, {
                     editor: !preview,
@@ -550,6 +669,14 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             {node ? (
               <div className="properties" key={node.id}>
                 <h2>Settings</h2>
+                {Object.keys(node.slots).length > 0 && (
+                  <button
+                    className="secondary-button add-child"
+                    onClick={() => setTab("Blocks")}
+                  >
+                    Add block inside {names[node.type]}
+                  </button>
+                )}
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
                 {node.type === "heading" && (
@@ -569,26 +696,50 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </select>
                   </label>
                 )}
-                {node.type === "button" && (
+                {["button", "link", "announcement"].includes(node.type) && (
                   <>
-                    {textField("label", "Button label")}
-                    <label>
-                      Button style
-                      <select
-                        value={String(node.settings.style ?? "primary")}
-                        onChange={(event) =>
-                          update("style", event.target.value)
-                        }
-                      >
-                        <option value="primary">Primary</option>
-                        <option value="secondary">Secondary</option>
-                        <option value="text">Text</option>
-                      </select>
-                    </label>
+                    {node.type === "announcement"
+                      ? textField("text", "Announcement text")
+                      : textField(
+                          "label",
+                          node.type === "button"
+                            ? "Button label"
+                            : "Link label",
+                        )}
+                    <ButtonDestination
+                      label={
+                        node.type === "button"
+                          ? "Button destination"
+                          : "Link destination"
+                      }
+                      key={node.id + String(node.settings.href)}
+                      value={
+                        typeof node.settings.href === "string"
+                          ? node.settings.href
+                          : ""
+                      }
+                      onApply={(value) => update("href", value || null)}
+                    />
+                    {node.type === "button" && (
+                      <label>
+                        Button style
+                        <select
+                          value={String(node.settings.style ?? "primary")}
+                          onChange={(event) =>
+                            update("style", event.target.value)
+                          }
+                        >
+                          <option value="primary">Primary</option>
+                          <option value="secondary">Secondary</option>
+                          <option value="text">Text</option>
+                        </select>
+                      </label>
+                    )}
                   </>
                 )}
                 {node.type === "image" && textField("alt", "Alternative text")}
-                {node.type === "hero" && (
+                {(node.type === "hero" ||
+                  node.type === "promotional-banner") && (
                   <>
                     <label>
                       Background
@@ -615,9 +766,9 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </label>
                     <label>
                       Overlay opacity{" "}
-                      <output>
+                      <span className="setting-value">
                         {String(node.settings.overlayOpacity ?? 0)}%
-                      </output>
+                      </span>
                       <input
                         type="range"
                         min="0"
@@ -631,33 +782,41 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         }}
                       />
                     </label>
-                    <label>
-                      Section height{" "}
-                      <output>
-                        {String(node.settings.minHeight ?? 360)} px
-                      </output>
-                      <input
-                        type="range"
-                        min="160"
-                        max="900"
-                        step="10"
-                        value={Number(node.settings.minHeight ?? 360)}
-                        onChange={(event) =>
-                          update("minHeight", Number(event.target.value))
-                        }
-                        onBlur={() => {
-                          lastField.current = "";
-                        }}
-                      />
-                    </label>
+                    {node.type === "hero" && (
+                      <label>
+                        {device} section height{" "}
+                        <span className="setting-value">
+                          {sectionHeight} px
+                        </span>
+                        <input
+                          type="range"
+                          min="160"
+                          max="900"
+                          step="10"
+                          value={sectionHeight}
+                          onChange={(event) =>
+                            update(
+                              "minHeight",
+                              Number(event.target.value),
+                              scope,
+                            )
+                          }
+                          onBlur={() => {
+                            lastField.current = "";
+                          }}
+                        />
+                      </label>
+                    )}
                   </>
                 )}
-                {(node.type === "group" || node.type === "custom-layout") && (
+                {(containerBlock || node.type === "custom-layout") && (
                   <label>
-                    Layout
+                    {device} layout
                     <select
-                      value={String(node.settings.flow ?? "column")}
-                      onChange={(event) => update("flow", event.target.value)}
+                      value={layout}
+                      onChange={(event) =>
+                        update("flow", event.target.value, scope)
+                      }
                     >
                       <option value="column">Column</option>
                       <option value="row">Row</option>
@@ -665,13 +824,82 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     </select>
                   </label>
                 )}
-                {(node.type === "hero" || node.type === "group") && (
+                {(node.type === "custom-layout" ||
+                  node.type === "promotional-banner") && (
+                  <label>
+                    Width
+                    <select
+                      value={String(node.settings.width ?? "contained")}
+                      onChange={(event) => update("width", event.target.value)}
+                    >
+                      <option value="contained">Contained</option>
+                      <option value="full">Full width</option>
+                    </select>
+                  </label>
+                )}
+                {containerBlock && (
+                  <>
+                    <label>
+                      {device} gap
+                      <input
+                        type="range"
+                        min="0"
+                        max="96"
+                        value={Number(responsiveSettings.gap ?? 16)}
+                        onChange={(event) =>
+                          update("gap", Number(event.target.value), scope)
+                        }
+                      />
+                    </label>
+                    {layout === "grid" && (
+                      <label>
+                        {device} columns
+                        <select
+                          value={String(
+                            responsiveSettings.columns ??
+                              (scope === "mobile"
+                                ? 1
+                                : scope === "tablet"
+                                  ? 2
+                                  : 3),
+                          )}
+                          onChange={(event) =>
+                            update("columns", Number(event.target.value), scope)
+                          }
+                        >
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map(
+                            (i) => (
+                              <option key={i} value={i}>
+                                {i}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                    )}
+                    {layout === "row" && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(
+                            responsiveSettings.wrap ?? node.type === "row",
+                          )}
+                          onChange={(event) =>
+                            update("wrap", event.target.checked, scope)
+                          }
+                        />{" "}
+                        Wrap items
+                      </label>
+                    )}
+                  </>
+                )}
+                {(node.type === "hero" || containerBlock) && (
                   <label>
                     Alignment
                     <select
-                      value={String(node.settings.alignment ?? "start")}
+                      value={String(responsiveSettings.alignment ?? "start")}
                       onChange={(event) =>
-                        update("alignment", event.target.value)
+                        update("alignment", event.target.value, scope)
                       }
                     >
                       <option value="start">Start</option>
@@ -680,6 +908,95 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                       <option value="stretch">Stretch</option>
                     </select>
                   </label>
+                )}
+                {node.type === "spacer" && (
+                  <label>
+                    {device} spacing
+                    <input
+                      type="range"
+                      min="0"
+                      max="128"
+                      value={Number(responsiveSettings.space ?? 16)}
+                      onChange={(event) =>
+                        update("space", Number(event.target.value), scope)
+                      }
+                    />
+                  </label>
+                )}
+                {node.type === "divider" && (
+                  <>
+                    <label>
+                      Thickness{" "}
+                      <input
+                        type="range"
+                        min="1"
+                        max="8"
+                        value={Number(node.settings.thickness ?? 1)}
+                        onChange={(event) =>
+                          update("thickness", Number(event.target.value))
+                        }
+                      />
+                    </label>
+                    <label>
+                      Orientation{" "}
+                      <select
+                        value={String(
+                          node.settings.orientation ?? "horizontal",
+                        )}
+                        onChange={(event) =>
+                          update("orientation", event.target.value)
+                        }
+                      >
+                        <option value="horizontal">Horizontal</option>
+                        <option value="vertical">Vertical</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "badge" && (
+                  <>
+                    {textField("text", "Badge text")}
+                    <label>
+                      Tone{" "}
+                      <select
+                        value={String(node.settings.tone ?? "accent")}
+                        onChange={(event) => update("tone", event.target.value)}
+                      >
+                        <option value="neutral">Neutral</option>
+                        <option value="accent">Accent</option>
+                        <option value="success">Success</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {node.type === "icon" && (
+                  <>
+                    {textField("label", "Accessible label")}
+                    <label>
+                      Icon{" "}
+                      <select
+                        value={String(node.settings.key ?? "star")}
+                        onChange={(event) => update("key", event.target.value)}
+                      >
+                        <option value="star">Star</option>
+                        <option value="check">Check</option>
+                        <option value="arrow">Arrow</option>
+                        <option value="heart">Heart</option>
+                      </select>
+                    </label>
+                    <label>
+                      {device} icon size{" "}
+                      <input
+                        type="range"
+                        min="12"
+                        max="96"
+                        value={Number(responsiveSettings.size ?? 24)}
+                        onChange={(event) =>
+                          update("size", Number(event.target.value), scope)
+                        }
+                      />
+                    </label>
+                  </>
                 )}
                 <div className="inspector-actions">
                   <button
@@ -717,5 +1034,51 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
         )}
       </div>
     </div>
+  );
+}
+
+function ButtonDestination({
+  label,
+  value,
+  onApply,
+}: {
+  label: string;
+  value: string;
+  onApply: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState("");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const next = draft.trim();
+        if (next) {
+          const parsed = URL.parse(next);
+          if (
+            !parsed ||
+            !["https:", "mailto:", "tel:"].includes(parsed.protocol)
+          ) {
+            setError("Enter an HTTPS, mailto, or tel address.");
+            return;
+          }
+        }
+        setError("");
+        onApply(next);
+      }}
+    >
+      <label>
+        {label}{" "}
+        <input
+          value={draft}
+          placeholder="https://example.com"
+          onChange={(event) => setDraft(event.target.value)}
+        />
+      </label>
+      <button className="secondary-button" type="submit">
+        Apply link
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
   );
 }

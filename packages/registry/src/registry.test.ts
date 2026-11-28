@@ -5,9 +5,11 @@ import type { Document, Node } from "@commerce-studio/schema";
 import { instantiatePreset, registry } from "./index.ts";
 
 const fixture = (root = instantiatePreset("hero-centered", 1)): Document => ({
-  schemaVersion: 1, regions: { header: [], body: [root], footer: [] },
+  schemaVersion: 1,
+  regions: { header: [], body: [root], footer: [] },
 });
-const heading = (doc: Document) => doc.regions.body[0]!.slots.foreground![0]!.slots.children![0]!;
+const heading = (doc: Document) =>
+  doc.regions.body[0]!.slots.foreground![0]!.slots.children![0]!;
 const errors = (doc: unknown) => {
   const result = validateDocument(doc, registry);
   if (result.ok) assert.fail("Expected invalid document");
@@ -20,8 +22,17 @@ test("instantiates independent, valid presets with fresh IDs", () => {
   assert.notEqual(heading(a).id, heading(b).id);
   heading(a).settings.text = "Updated";
   assert.equal(heading(b).settings.text, "Heading");
-  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(a)), registry), { ok: true, document: a });
-  assert.equal(validateDocument(fixture(instantiatePreset("custom-layout-empty", 1)), registry).ok, true);
+  assert.deepEqual(validateDocument(JSON.parse(JSON.stringify(a)), registry), {
+    ok: true,
+    document: a,
+  });
+  assert.equal(
+    validateDocument(
+      fixture(instantiatePreset("custom-layout-empty", 1)),
+      registry,
+    ).ok,
+    true,
+  );
   assert.throws(() => instantiatePreset("hero-centered", 99), /Unknown preset/);
 });
 
@@ -29,7 +40,7 @@ test("rejects duplicate IDs and ancestor cycles", () => {
   const doc = fixture();
   const root = doc.regions.body[0]!;
   heading(doc).id = root.id;
-  assert.ok(errors(doc).some(issue => issue.code === "duplicate_id"));
+  assert.ok(errors(doc).some((issue) => issue.code === "duplicate_id"));
   root.slots.foreground!.push(root);
   assert.equal(errors(doc)[0]?.code, "cycle");
 });
@@ -39,9 +50,17 @@ test("rejects settings, bindings, overrides and slots that are outside their con
   const block = heading(doc);
   block.settings.unlisted = "invalid";
   block.responsive.mobile = { text: "invalid override" };
-  block.bindings.text = { source: "page", field: "privateField", expectedType: "text", fallback: "" };
+  block.bindings.text = {
+    source: "page",
+    field: "privateField",
+    expectedType: "text",
+    fallback: "",
+  };
   block.slots.children = [];
-  assert.deepEqual(errors(doc).map(issue => issue.code), ["setting", "setting", "binding", "slot"]);
+  assert.deepEqual(
+    errors(doc).map((issue) => issue.code),
+    ["setting", "setting", "binding", "slot"],
+  );
 });
 
 test("checks region, required slots, and component versions", () => {
@@ -49,7 +68,10 @@ test("checks region, required slots, and component versions", () => {
   const root = doc.regions.body.pop()!;
   doc.regions.header.push(root);
   root.slots.foreground = [];
-  assert.deepEqual(errors(doc).map(issue => issue.code), ["region", "cardinality"]);
+  assert.deepEqual(
+    errors(doc).map((issue) => issue.code),
+    ["region", "cardinality"],
+  );
   root.schemaVersion = 42;
   assert.equal(errors(doc)[0]?.code, "unknown_definition");
 });
@@ -58,7 +80,11 @@ test("rejects nesting beyond the eighth block level", () => {
   const doc = fixture();
   const root = doc.regions.body[0]!;
   const group = root.slots.foreground![0]!;
-  const emptyGroup = (): Node => ({ ...group, id: crypto.randomUUID(), slots: { children: [] } });
+  const emptyGroup = (): Node => ({
+    ...group,
+    id: crypto.randomUUID(),
+    slots: { children: [] },
+  });
   let deepest = group;
   for (let i = 0; i < 8; i++) {
     const child = emptyGroup();
@@ -70,13 +96,45 @@ test("rejects nesting beyond the eighth block level", () => {
 
 test("validates theme color schemes and version", () => {
   const theme = {
-    schemaVersion: 1, name: "Studio", registryVersion: 1,
+    schemaVersion: 1,
+    name: "Studio",
+    registryVersion: 1,
     tokens: {
-      baseScheme: "base", maxContentWidth: 1200, bodyFont: "system", headingFont: "system",
-      schemes: { base: { surface: "#ffffff", text: "#182230", muted: "#475467", border: "#d0d5dd", accent: "#185adb" } },
+      baseScheme: "base",
+      maxContentWidth: 1200,
+      bodyFont: "system",
+      headingFont: "system",
+      schemes: {
+        base: {
+          surface: "#ffffff",
+          text: "#182230",
+          muted: "#475467",
+          border: "#d0d5dd",
+          accent: "#185adb",
+        },
+      },
     },
   };
   assert.equal(themeSchema.safeParse(theme).success, true);
-  assert.equal(themeSchema.safeParse({ ...theme, schemaVersion: 99 }).success, false);
-  assert.equal(themeSchema.safeParse({ ...theme, tokens: { ...theme.tokens, baseScheme: "missing" } }).success, false);
+  assert.equal(
+    themeSchema.safeParse({ ...theme, schemaVersion: 99 }).success,
+    false,
+  );
+  assert.equal(
+    themeSchema.safeParse({
+      ...theme,
+      tokens: { ...theme.tokens, baseScheme: "missing" },
+    }).success,
+    false,
+  );
+});
+
+test("validates new section presets and rejects children in leaf slots", () => {
+  const announcement = instantiatePreset("announcement", 1);
+  const banner = instantiatePreset("promotional-banner", 1);
+  const doc = fixture(announcement);
+  doc.regions.body.push(banner);
+  assert.equal(validateDocument(doc, registry).ok, true);
+  announcement.slots.children = banner.slots.foreground ?? [];
+  assert.equal(errors(doc)[0]?.code, "slot");
 });
