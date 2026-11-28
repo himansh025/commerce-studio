@@ -1,11 +1,11 @@
-import { instantiatePreset } from "@commerce-studio/registry";
+import { createNodeId, instantiatePreset } from "@commerce-studio/registry";
 import type { Document, Node } from "@commerce-studio/schema";
 
 export const sampleImage =
   "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1600&q=82";
 export const sampleAsset = "6d2822a9-2c12-4c55-9465-d7889f6bc989";
 
-export function createSample(makeId = () => crypto.randomUUID()): Document {
+export function createSample(makeId = createNodeId): Document {
   const hero = instantiatePreset("hero-centered", 1, makeId);
   delete hero.responsive.mobile;
   hero.settings = {
@@ -91,12 +91,16 @@ function renderNode(node: Node, options: Options): string {
             : settings.alignment === "stretch"
               ? "stretch"
               : "start";
+      const defaultFlow =
+        node.type === "row" ? "row" : node.type === "grid" ? "grid" : "column";
       const flow =
         settings.flow === "row"
           ? "row"
           : settings.flow === "grid"
             ? "grid"
-            : "column";
+            : settings.flow === "column"
+              ? "column"
+              : defaultFlow;
       const height =
         typeof settings.minHeight === "number"
           ? Math.min(900, Math.max(160, settings.minHeight))
@@ -105,7 +109,20 @@ function renderNode(node: Node, options: Options): string {
         typeof settings.gap === "number"
           ? Math.min(96, Math.max(0, settings.gap))
           : 16;
+      const integer = (
+        value: unknown,
+        min: number,
+        max: number,
+        fallback: number,
+      ) =>
+        typeof value === "number" && Number.isInteger(value)
+          ? Math.min(max, Math.max(min, value))
+          : fallback;
       return [
+        `--grid${i}:${integer(settings.columns, 1, 12, i + 1)}`,
+        `--wrap${i}:${settings.wrap === true || (settings.wrap === undefined && node.type === "row") ? "wrap" : "nowrap"}`,
+        `--space${i}:${integer(settings.space, 0, 128, 16)}px`,
+        `--icon${i}:${integer(settings.size, 12, 96, 24)}px`,
         `--a${i}:${alignment}`,
         `--h${i}:${height}px`,
         `--g${i}:${gap}px`,
@@ -121,7 +138,8 @@ function renderNode(node: Node, options: Options): string {
     .join("");
   const settings = node.settings;
   switch (node.type) {
-    case "hero": {
+    case "hero":
+    case "promotional-banner": {
       const background = settings.background;
       const hasImage =
         typeof background === "object" &&
@@ -135,12 +153,15 @@ function renderNode(node: Node, options: Options): string {
         typeof settings.overlayOpacity === "number"
           ? Math.min(80, Math.max(0, settings.overlayOpacity)) / 100
           : 0;
-      return `<section class="hero" ${attributes}>${image}<div class="overlay" style="opacity:${opacity}"></div><div class="hero-content">${children}</div></section>`;
+      return `<section class="hero${node.type === "promotional-banner" ? " promo promo-" + (settings.width === "full" ? "full" : "contained") : ""}" ${attributes}>${image}<div class="overlay" style="opacity:${opacity}"></div><div class="hero-content">${children}</div></section>`;
     }
     case "custom-layout":
-      return `<section class="custom ${settings.width === "full" ? "" : "contained"}" ${attributes}>${children || (options.editor ? "<span>Empty layout</span>" : "")}</section>`;
+      return `<section class="custom ${settings.width === "full" ? "" : "contained"}" ${attributes}>${children || (options.editor ? '<span class="empty-layout">Empty layout. Add a block to get started.</span>' : "")}</section>`;
+    case "row":
+    case "column":
+    case "grid":
     case "group":
-      return `<div class="group" ${attributes}>${children || (options.editor ? "<span>Empty group</span>" : "")}</div>`;
+      return `<div class="group" ${attributes}>${children || (options.editor ? '<span class="empty-layout">Empty group. Add a block to get started.</span>' : "")}</div>`;
     case "heading": {
       const level =
         typeof settings.level === "number" &&
@@ -153,15 +174,47 @@ function renderNode(node: Node, options: Options): string {
     }
     case "paragraph":
       return `<p ${attributes}>${escape(settings.text)}</p>`;
+    case "announcement": {
+      const url = safeLink(settings.href);
+      const text = escape(settings.text);
+      return `<section class="announcement" ${attributes}>${url && !options.editor ? `<a href="${escape(url)}">${text}</a>` : text}</section>`;
+    }
+    case "spacer":
+      return `<div class="spacer" ${attributes} aria-hidden="true"></div>`;
+    case "divider": {
+      const vertical = settings.orientation === "vertical";
+      const thickness =
+        typeof settings.thickness === "number"
+          ? Math.min(8, Math.max(1, settings.thickness))
+          : 1;
+      return `<div class="divider ${vertical ? "vertical" : ""}" ${attributes.replace('style="', `style="--thickness:${thickness}px;`)} role="separator" aria-orientation="${vertical ? "vertical" : "horizontal"}"></div>`;
+    }
+    case "badge": {
+      const tone =
+        settings.tone === "success" || settings.tone === "neutral"
+          ? settings.tone
+          : "accent";
+      return `<span class="badge badge-${tone}" ${attributes}>${escape(settings.text)}</span>`;
+    }
+    case "icon": {
+      const glyphs = { star: "★", check: "✓", arrow: "→", heart: "♥" };
+      const symbol =
+        typeof settings.key === "string" && Object.hasOwn(glyphs, settings.key)
+          ? glyphs[settings.key as keyof typeof glyphs]
+          : glyphs.star;
+      return `<span class="glyph-icon" ${attributes} ${settings.label ? `role="img" aria-label="${escape(settings.label)}"` : 'aria-hidden="true"'}>${symbol}</span>`;
+    }
+    case "link":
     case "button": {
       const url = safeLink(settings.href);
       const variant =
         settings.style === "secondary" || settings.style === "text"
           ? settings.style
           : "primary";
+      const className = node.type === "link" ? "plain-link" : `cta ${variant}`;
       return url && !options.editor
-        ? `<a class="cta ${variant}" ${attributes} href="${escape(url)}"${settings.newTab ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escape(settings.label)}</a>`
-        : `<span class="cta ${variant}" ${attributes}>${escape(settings.label)}</span>`;
+        ? `<a class="${className}" ${attributes} href="${escape(url)}"${settings.newTab ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escape(settings.label)}</a>`
+        : `<span class="${className}" ${attributes}>${escape(settings.label)}</span>`;
     }
     case "image":
       return settings.asset === sampleAsset
@@ -180,14 +233,18 @@ const css = `
 .hero{position:relative;isolation:isolate;display:grid;align-items:center;min-height:var(--height);padding:clamp(24px,6vw,86px);background:#263e35;color:#fff;overflow:hidden}
 .hero-image,.overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
 .overlay{background:#101b19}.hero-content{position:relative;display:flex;flex-direction:column;align-items:var(--align);z-index:1}
-.group,.custom{display:var(--display);flex-direction:var(--flow);gap:var(--gap);align-items:var(--align);min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
-.custom{padding:32px}.contained{max-width:1200px;margin:auto}.group{max-width:100%}h1,h2,h3,h4,h5,h6,p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.group,.custom{display:var(--display);flex-direction:var(--flow);gap:var(--gap);align-items:var(--align);min-width:0;grid-template-columns:repeat(var(--grid-count),minmax(0,1fr));flex-wrap:var(--wrap-mode)}
+.custom{padding:32px}.contained{max-width:1200px;margin:auto}.group{max-width:100%}.group>*{min-width:0;max-width:100%}h1,h2,h3,h4,h5,h6,p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.hero p{font-size:clamp(13px,2vw,16px);color:#fff}
 .cta{display:inline-flex;align-items:center;border-radius:4px;background:#eaf4c8;color:#213026;padding:12px 17px;font-weight:bold;font-size:13px;text-decoration:none}.secondary{background:white}.text{background:transparent;color:inherit;text-decoration:underline}
 .image{max-width:100%;height:auto}.empty-image{padding:24px;background:#ecebe5}.foot{padding:26px clamp(18px,5vw,65px);font-size:12px;color:#536158;border-top:1px solid #e7e7df}.foot strong{display:block;color:#27342d}
-[data-node]{--align:var(--a0);--height:var(--h0);--gap:var(--g0);--flow:var(--f0);--display:var(--d0)}
-@media(min-width:640px){[data-node]{--align:var(--a1);--height:var(--h1);--gap:var(--g1);--flow:var(--f1);--display:var(--d1)}}
-@media(min-width:1024px){[data-node]{--align:var(--a2);--height:var(--h2);--gap:var(--g2);--flow:var(--f2);--display:var(--d2)}}
+[data-node]{--align:var(--a0);--height:var(--h0);--gap:var(--g0);--flow:var(--f0);--display:var(--d0);--grid-count:var(--grid0);--wrap-mode:var(--wrap0);--spacing:var(--space0);--icon-size:var(--icon0)}
+@media(min-width:640px){[data-node]{--align:var(--a1);--height:var(--h1);--gap:var(--g1);--flow:var(--f1);--display:var(--d1);--grid-count:var(--grid1);--wrap-mode:var(--wrap1);--spacing:var(--space1);--icon-size:var(--icon1)}}
+@media(min-width:1024px){[data-node]{--align:var(--a2);--height:var(--h2);--gap:var(--g2);--flow:var(--f2);--display:var(--d2);--grid-count:var(--grid2);--wrap-mode:var(--wrap2);--spacing:var(--space2);--icon-size:var(--icon2)}}
+.promo{min-height:180px}.promo-contained{max-width:1200px;margin-inline:auto}.announcement{text-align:center;background:#eaf4c8;padding:12px 20px;color:#213026;overflow-wrap:anywhere}
+.spacer{min-height:var(--spacing);min-width:0}.divider{width:100%;height:var(--thickness);flex-shrink:0;background:currentColor;opacity:.45}.divider.vertical{width:var(--thickness);height:auto;min-height:32px;align-self:stretch}
+.glyph-icon{font-size:var(--icon-size);line-height:1}.badge{font-weight:650;padding:4px 9px;border-radius:999px;background:#eaf4c8;color:#213026;overflow-wrap:anywhere}.badge-neutral{background:#f2f0ed}.badge-success{background:#d8f4e6}.plain-link{text-decoration:underline;overflow-wrap:anywhere}
+.empty-layout{padding:14px;border:1px dashed #8c859d;border-radius:5px}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 `;
 
@@ -195,7 +252,10 @@ export function renderStorefront(
   document: Document,
   options: Options = {},
 ): string {
+  const policy = options.editor
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https://images.unsplash.com; base-uri 'none'; form-action 'none'">`
+    : "";
   const region = (name: keyof Document["regions"]) =>
     document.regions[name].map((node) => renderNode(node, options)).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
 }

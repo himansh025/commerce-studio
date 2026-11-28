@@ -4,6 +4,10 @@ Commerce Studio is an independent, multi-tenant visual commerce builder. Merchan
 
 Studio opens an editable sample page. Add sections and nested blocks, edit content and layout, reorder through the layer tree, and preview desktop, tablet and mobile widths. Save draft stores the page in the current browser.
 
+The editor currently supports **Hero**, **Custom layout**, **Announcement**, and **Promotional banner** sections. Content slots accept Heading, Text, Button, Link, Group, Row, Column, Grid, Spacer, Divider, Badge, Icon, and Image blocks. The Image block uses the bundled sample reference. The larger documentation catalog describes planned components.
+
+In **Sections**, add a section or select one in the layer tree. Use **Add block inside** in the inspector or the plus control beside a container. Select a component in the tree or click it in the canvas to edit its settings. The Hero height control edits the active preview breakpoint. To make a Button navigate, enter its destination and apply the link. Links are active in Preview and on the storefront.
+
 ## Develop locally
 
 Use Node.js 24.22.3 and pnpm 11.25.0, pinned in the workspace.
@@ -13,7 +17,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Studio starts on port 3000. Run `pnpm dev:storefront` for the storefront on port 3001. Open `http://localhost:3001/sample` to see the standalone sample rendered by the same package as the Studio canvas. The storefront root returns 404 until publishing is implemented. The sample uses an [Unsplash image](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b).
+Studio starts on port 3000. Run `pnpm dev:storefront` for the storefront on port 3001. Open `http://localhost:3001/sample` to see the standalone sample rendered by the same package as the Studio canvas. The storefront root has no default site. Published pages are served under `/sites/<workspace>`. The sample uses an [Unsplash image](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b).
 
 ```sh
 pnpm lint

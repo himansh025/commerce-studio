@@ -378,7 +378,7 @@ textarea:focus-visible {
 .properties textarea {
   resize: vertical;
 }
-.properties output {
+.properties .setting-value {
   float: right;
   color: var(--muted);
   font-weight: 450;
@@ -557,4 +557,16 @@ textarea:focus-visible {
 .team-panel > label input,
 [aria-label="Account recovery"] > label input {
   width: min(100%, 410px);
+}
+
+.add-child {
+  margin-bottom: 14px;
+}
+.properties form {
+  margin-bottom: 14px;
+}
+.properties input[type="checkbox"] {
+  width: auto;
+  display: inline-block;
+  margin-right: 6px;
 }
