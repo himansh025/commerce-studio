@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { themeSchema, validateDocument } from "@commerce-studio/schema";
 import type { Document, Node } from "@commerce-studio/schema";
-import { instantiatePreset, moveNode, registry } from "./index.ts";
+import { instantiatePreset, moveNode, registry, sectionPresets } from "./index.ts";
 
 const fixture = (root = instantiatePreset("hero-centered", 1)): Document => ({
   schemaVersion: 1,
@@ -192,4 +192,22 @@ test("content section presets preserve slots, fresh IDs and responsive configura
   const media = split.slots.media!;
   media.push({...media[0]!, id: crypto.randomUUID()});
   assert.ok(errors(fixture(split)).some(issue => issue.code === "cardinality"));
+});
+
+test("every public section preset is valid and uses independent IDs", () => {
+  for (const preset of sectionPresets) {
+    const a = instantiatePreset(preset.id, preset.version);
+    const b = instantiatePreset(preset.id, preset.version);
+    assert.notEqual(a.id, b.id);
+    assert.ok(validateDocument(fixture(a), registry).ok, preset.id);
+    assert.ok(validateDocument(fixture(b), registry).ok, preset.id);
+  }
+});
+test("catalog validates structured rows and rejects unsafe social links", () => {
+  const doc = fixture(instantiatePreset("testimonials", 1));
+  doc.regions.body[0]!.settings.entries = Array.from({length: 13}, () => ({quote: "", author: ""}));
+  assert.equal(validateDocument(doc, registry).ok, false);
+  const social = fixture(instantiatePreset("social-links-content", 1));
+  social.regions.body[0]!.slots.body![1]!.settings.channels = [{ channel: "Instagram", url: "javascript:alert(1)" }];
+  assert.equal(validateDocument(social, registry).ok, false);
 });
