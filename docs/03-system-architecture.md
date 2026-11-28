@@ -1,0 +1,3 @@
+# System architecture
+
+Editor shell → command service → validated document → shared renderer → preview iframe/storefront. Registry resolves versioned definitions; persistence stores tenant-scoped immutable revisions and published pointers. Editor-only state (selection, viewport, hover) never enters published data. Commerce and assets resolve through typed adapters. Server validates every mutation. Use atomic optimistic revision writes. Failure paths preserve draft, surface errors and allow retry. Dependency direction: schema ← registry ← renderer ← apps; commerce/media adapters implement ports. No cyclic package dependencies.
