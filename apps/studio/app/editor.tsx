@@ -8,6 +8,8 @@ import {
   moveNode,
   registry,
   sectionPresets,
+  parseRichText,
+  formatRichText,
 } from "@commerce-studio/registry";
 import type { DropPosition } from "@commerce-studio/registry";
 import { validateDocument } from "@commerce-studio/schema";
@@ -49,6 +51,9 @@ const names: Record<string, string> = {
   "icon-button": "Icon button",
   "button-group": "Button group",
   "social-icons": "Social icons",
+  "rich-text": "Rich text",
+  marquee: "Marquee",
+  slider: "Slideshow",
 };
 function presetLabel(id: string, type: string) {
   if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
@@ -104,6 +109,8 @@ function block(type: string): Node {
     "icon-button": { icon: "arrow", label: "Details", href: null },
     "button-group": { gap: 8, alignment: "start" },
     "social-icons": { channels: [], size: 24 },
+    "rich-text": { body: parseRichText("Add formatted text here.") },
+    marquee: { messages: ["New arrivals"], rate: 30, pause: true },
     image: {
       asset: sampleAsset,
       alt: "Mountain peaks under clouds",
@@ -765,6 +772,19 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                 {(node.type === "heading" || node.type === "paragraph") &&
                   textField("text", "Text", true)}
                 {node.type === "faq" && textField("heading", "Section heading")}
+                {node.type === "rich-text" && (
+                  <RichTextEditor key={node.id + JSON.stringify(node.settings.body)} value={node.settings.body} onApply={value => update("body", value)} />
+                )}
+                {node.type === "marquee" && (
+                  <>
+                    <MarqueeMessages key={node.id + JSON.stringify(node.settings.messages)} value={node.settings.messages} onApply={value => update("messages", value)} />
+                    <label>Scroll speed<input type="range" min="10" max="60" value={Number(node.settings.rate ?? 30)} onChange={event => update("rate", Number(event.target.value))} /></label>
+                    <label><input type="checkbox" checked={Boolean(node.settings.pause ?? true)} onChange={event => update("pause", event.target.checked)} />{" "}Pause when hovered</label>
+                  </>
+                )}
+                {node.type === "slider" && (
+                  <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
+                )}
                 {node.type === "review" && (
                   <>
                     <label>Quotation<textarea rows={5} maxLength={5000} value={String(node.settings.quote ?? "")} onChange={event => update("quote", event.target.value)} /></label>
@@ -1363,6 +1383,45 @@ function RecordFields({ label, fields, value, limit, minimum = 0, onApply }: {
     </fieldset>)}
     <button type="button" disabled={rows.length >= limit} onClick={() => setRows(current => [...current, blank()])}>Add entry</button>
     <button type="submit" className="secondary-button">Apply {label.toLowerCase()}</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+function RichTextEditor({ value, onApply }: { value: unknown; onApply: (value: ReturnType<typeof parseRichText>) => void }) {
+  const [source, setSource] = useState(() => formatRichText(value));
+  const [error, setError] = useState("");
+  return <form className="record-fields" onSubmit={event => {
+    event.preventDefault();
+    try {
+      const body = parseRichText(source);
+      setError("");
+      onApply(body);
+    } catch {
+      setError("Check link schemes and the 64 KiB content limit.");
+    }
+  }}>
+    <label>Formatted text<textarea rows={9} value={source} maxLength={50000} onChange={event => setSource(event.target.value)} /></label>
+    <small>Use ## for headings, **bold**, *italic*, - for lists and [label](https://example.com) for links. Raw HTML is displayed as text.</small>
+    <button type="submit" className="secondary-button">Apply rich text</button>
+    {error && <p role="alert">{error}</p>}
+  </form>;
+}
+
+function MarqueeMessages({ value, onApply }: { value: unknown; onApply: (value: string[]) => void }) {
+  const [source, setSource] = useState(() => Array.isArray(value) ? value.filter(item => typeof item === "string").join("\n") : "");
+  const [error, setError] = useState("");
+  return <form className="record-fields" onSubmit={event => {
+    event.preventDefault();
+    const messages = source.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (messages.length < 1 || messages.length > 8 || messages.some(line => line.length > 250)) {
+      setError("Enter 1–8 messages, up to 250 characters each.");
+      return;
+    }
+    setError("");
+    onApply(messages);
+  }}>
+    <label>Scrolling messages (one per line)<textarea rows={5} value={source} onChange={event => setSource(event.target.value)} /></label>
+    <button type="submit" className="secondary-button">Apply messages</button>
     {error && <p role="alert">{error}</p>}
   </form>;
 }
