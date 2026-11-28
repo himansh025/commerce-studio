@@ -233,3 +233,11 @@ test("header and footer presets target their required regions and enforce single
   doc.regions.header.push(instantiatePreset("navigation", 1));
   assert.ok(errors(doc).some(issue => issue.code === "singleton"));
 });
+
+test("tabs require two to six labeled nested panels", () => {
+ const doc = fixture(instantiatePreset("tabs",1));
+ const tabs = doc.regions.body[0]!.slots.body![0]!;
+ assert.ok(validateDocument(doc, registry).ok);
+ tabs.slots.panels!.pop();
+ assert.ok(errors(doc).some(issue => issue.code === "cardinality"));
+});

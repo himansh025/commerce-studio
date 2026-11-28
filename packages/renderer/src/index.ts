@@ -277,6 +277,15 @@ function renderNode(node: Node, options: Options): string {
       const legal = menuLinks(settings.legalLinks, options.editor);
       return `<footer class="store-footer" ${attributes}>${settings.brand ? `<strong class="brand">${escape(settings.brand)}</strong>` : ""}<div class="footer-extras">${children}</div>${links ? `<nav aria-label="Footer links">${links}</nav>` : ""}${legal ? `<nav aria-label="Legal links">${legal}</nav>` : ""}${settings.copyright ? `<small>${escape(settings.copyright)}</small>` : ""}</footer>`;
     }
+    case "tabs": {
+      const panels = (node.slots.panels ?? []).filter(panel => panel.enabled);
+      return `<div class="tab-set${options.editor ? " tab-edit" : ""}" ${attributes}>${panels.map((panel, i) => {
+        const id = "tab-" + escape(panel.id);
+        return options.editor ? renderNode(panel, options) : `<input type="radio" class="tab-radio" name="tabs-${escape(node.id)}" id="${id}"${i === 0 ? " checked" : ""}><label class="tab-label" for="${id}">${escape(panel.settings.title)}</label><div class="tab-content">${renderNode(panel, options)}</div>`;
+      }).join("")}</div>`;
+    }
+    case "tab-panel":
+      return `<div class="tab-panel" ${attributes}>${options.editor ? `<strong>${escape(settings.title)}</strong>` : ""}${children}</div>`;
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -401,6 +410,7 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .store-header,.store-footer{padding:20px clamp(16px,5vw,64px);background:#f7f6f2;color:#1c2924;min-width:0}.store-header{border-bottom:1px solid #d3d5cd}.sticky-header{position:sticky;top:0;z-index:20}
 .header-main{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.store-logo{max-width:120px;max-height:64px;object-fit:contain}.store-header .brand,.store-footer .brand{overflow-wrap:anywhere}.desktop-nav,.mobile-nav nav,.store-footer nav{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.desktop-nav a,.mobile-nav a,.store-footer a{color:inherit;overflow-wrap:anywhere}.mobile-nav{display:none;max-width:100%}.mobile-nav summary{cursor:pointer;padding:12px}.mobile-nav nav{padding:12px 0}.header-extras,.footer-extras{display:flex;flex-direction:column;gap:12px;min-width:0}.store-footer{display:grid;gap:16px;border-top:1px solid #d3d5cd}.store-footer small{color:inherit}
 @media(max-width:1023px){.desktop-nav{display:none}.mobile-nav{display:block}}
+.tab-set{display:flex;flex-wrap:wrap;gap:8px;min-width:0;width:100%}.tab-radio{position:absolute;opacity:0;width:1px;height:1px}.tab-label{order:0;padding:12px;cursor:pointer;border-bottom:2px solid transparent}.tab-radio:focus-visible+.tab-label{outline:2px solid currentColor}.tab-radio:checked+.tab-label{border-color:currentColor;font-weight:700}.tab-content{display:none;order:1;width:100%;min-width:0;padding:16px 0}.tab-radio:checked+.tab-label+.tab-content{display:block}.tab-panel{display:grid;gap:12px;min-width:0}.tab-edit{display:grid}.tab-edit .tab-panel{padding:12px;border:1px solid #d3d5cd}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}

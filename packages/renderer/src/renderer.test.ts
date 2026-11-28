@@ -148,3 +148,12 @@ test("authored global sections replace demo shell and escape navigation labels",
   assert.match(html, /My Shop copyright/);
   assert.doesNotMatch(html, /<header class="top">|<footer class="foot">/);
 });
+
+test("tabs render native radio controls and editable nested panels", () => {
+ const doc = createSample();
+ doc.regions.body.push(instantiatePreset("tabs",1));
+ const html = renderStorefront(doc);
+ assert.match(html,/class="tab-radio"/);
+ assert.match(html,/class="tab-content"/);
+ assert.match(renderStorefront(doc,{editor:true}),/class="tab-panel"/);
+});

@@ -56,6 +56,8 @@ const names: Record<string, string> = {
   slider: "Slideshow",
   header: "Header",
   footer: "Footer",
+  tabs: "Tabs",
+  "tab-panel": "Tab panel",
 };
 function presetLabel(id: string, type: string) {
   if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
@@ -112,6 +114,8 @@ function block(type: string): Node {
     "button-group": { gap: 8, alignment: "start" },
     "social-icons": { channels: [], size: 24 },
     "rich-text": { body: parseRichText("Add formatted text here.") },
+    tabs: {},
+    "tab-panel": {title: "New tab"},
     marquee: { messages: ["New arrivals"], rate: 30, pause: true },
     image: {
       asset: sampleAsset,
@@ -133,7 +137,7 @@ function block(type: string): Node {
     slots: Object.fromEntries(
       Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
         name,
-        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : [],
+        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : [],
       ]),
     ),
   };
@@ -808,6 +812,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     <label><input type="checkbox" checked={Boolean(node.settings.pause ?? true)} onChange={event => update("pause", event.target.checked)} />{" "}Pause when hovered</label>
                   </>
                 )}
+                {node.type === "tab-panel" && textField("title", "Tab title")}
                 {node.type === "slider" && (
                   <label><input type="checkbox" checked={Boolean(node.settings.loop)} onChange={event => update("loop", event.target.checked)} />{" "}Wrap navigation from last to first slide</label>
                 )}

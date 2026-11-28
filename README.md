@@ -84,3 +84,7 @@ Rich text uses an allowlisted, 64 KiB JSON AST with paragraph, heading, list, li
 ### Global header and footer sections
 
 The section picker targets Header, Body or Footer according to the registry. Header and Footer are singleton types. Edit store name, sticky header behavior, authored navigation links and footer legal links/copyright, and add nested extras. Mobile navigation is a native disclosure; desktop navigation uses native links. Existing documents without authored global sections retain the sample shell. Navigation, Footer links, Social links and Copyright are additional presets, not distinct component types. Menu-resource selection, internal page ID resolution, real logo uploads, cart integration and the full mobile drawer focus/escape behavior remain pending.
+
+### Nested tabbed content
+
+Tabs and Tab panel are independently editable nested blocks. The Tabs and Collapsible content presets are available in the picker. Native radio controls provide keyboard navigation and visible focus; the final ARIA tabs pattern remains pending.

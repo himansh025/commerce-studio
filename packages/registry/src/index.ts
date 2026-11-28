@@ -28,6 +28,7 @@ const content = [
   "social-icons",
   "rich-text",
   "marquee",
+  "tabs",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -282,6 +283,14 @@ export const registry: Registry = new Map<string, Definition>([
     settings: { loop: z.boolean() },
     slots: { slides: { accepts: ["group"], min: 1, max: 12 } },
   }],
+  ["tabs", {
+    kind: "block", version: 1, settings: {},
+    slots: { panels: { accepts: ["tab-panel"], min: 2, max: 6 } },
+  }],
+  ["tab-panel", {
+    kind: "block", version: 1, settings: { title: z.string().max(250) },
+    slots: { body: { accepts: content.filter(type => type !== "tab-panel" && type !== "tabs"), min: 1, max: 12 } },
+  }],
   ["group", containerDefinition],
   ["row", containerDefinition],
   ["column", containerDefinition],
@@ -511,7 +520,10 @@ const slide = (heading: string, copy: string) => blueprint("group", { flow: "col
 });
 const headerPreset = () => blueprint("header", { brand: "Your store", logo: null, sticky: false, links: [] }, { extras: [] });
 const footerPreset = (extras: Blueprint[] = []) => blueprint("footer", { brand: "Your store", copyright: "", links: [], legalLinks: [] }, { extras });
+const tabPanel = (title: string) => blueprint("tab-panel", {title}, {body: [copyBlock("Add your content here.")]});
 const presets = [
+  layoutPreset("tabs", [blueprint("tabs", {}, {panels: [tabPanel("Overview"), tabPanel("Details")]})]),
+  layoutPreset("collapsible-content", [blueprint("accordion", {label: "Read more", defaultOpen: true}, {body: [copyBlock("Add your content here.")]})]),
   { id: "header", version: 1, root: headerPreset() },
   { id: "navigation", version: 1, root: headerPreset() },
   { id: "footer", version: 1, root: footerPreset() },
