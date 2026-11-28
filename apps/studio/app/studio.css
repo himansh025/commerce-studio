@@ -453,3 +453,87 @@ textarea:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+.account-card {
+  max-width: 440px;
+  margin: 10vh auto 0;
+  padding: 28px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.account-card h1 {
+  font-size: 25px;
+  letter-spacing: -0.04em;
+}
+.account-card label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 13px;
+  font-weight: 650;
+}
+.account-card input,
+.workspace-controls input,
+.workspace-controls select,
+.workspace-tools select {
+  border: 1px solid #ded9e8;
+  background: #fbfafd;
+  border-radius: 6px;
+  padding: 5px 8px;
+  min-width: 0;
+}
+.account-links,
+.workspace-tools,
+.page-form,
+.release-list > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.account-links {
+  margin-top: 14px;
+}
+.account-links a,
+.workspace-tools a {
+  color: var(--accent);
+}
+.account-links button,
+.workspace-tools button:not(.primary-button),
+.workspace-controls button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: white;
+}
+.workspace-tools {
+  padding: 10px 18px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.workspace-tools strong {
+  margin-right: auto;
+}
+.workspace-controls {
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.workspace-controls p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.workspace-controls p:empty {
+  display: none;
+}
+.release-list > div {
+  padding: 3px 0;
+}
+.release-list small {
+  color: #196e45;
+}
+.page-details {
+  margin-top: 9px;
+}
+.page-details .page-form {
+  margin-top: 8px;
+}

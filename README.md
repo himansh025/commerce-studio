@@ -28,3 +28,21 @@ pnpm build
 - [System architecture and decisions](docs/03-system-architecture.md)
 - [Implementation roadmap](ROADMAP.md)
 - [Repository instructions](AGENTS.md)
+
+## Run the workspace MVP
+
+```sh
+docker compose up -d --wait
+export DATABASE_URL=postgres://commerce:commerce_local@127.0.0.1:55432/commerce
+export STUDIO_ORIGIN=http://localhost:3000
+export STOREFRONT_ORIGIN=http://localhost:3001
+export STUDIO_ALLOW_REGISTRATION=true
+pnpm db:migrate
+pnpm dev
+```
+
+Run `pnpm dev:storefront` in a second terminal with the same database URL. At `http://localhost:3000`, create a workspace, choose a page and starter template, save a draft, then publish the saved pages. Public routes are under `http://localhost:3001/sites/<workspace>`. Activate an older release from Releases to roll back. Renaming or archiving a page affects draft routing until the next publish. `/demo` still offers a browser-local sample.
+
+Run `pnpm test:db` against a disposable migrated PostgreSQL database. The integration test creates unique workspaces and leaves their records for inspection.
+
+This runnable MVP uses password sign-in, one owner per workspace, server-side sessions and workspace-scoped database access. Registration defaults to disabled. Public deployment needs an HTTPS origin, managed database credentials, a reverse proxy with request throttling, account recovery and user lifecycle policy, and a production security and accessibility review. The published URL uses a workspace slug. Custom domains, managed identity, shared theme-template editing, commerce integrations and marketplace support remain roadmap items.

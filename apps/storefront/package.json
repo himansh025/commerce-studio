@@ -11,7 +11,8 @@
     "@commerce-studio/renderer": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@commerce-studio/data": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "19.3.3",

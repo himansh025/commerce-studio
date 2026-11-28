@@ -2,14 +2,18 @@
   "name": "commerce-studio",
   "private": true,
   "packageManager": "pnpm@11.25.0",
-  "engines": { "node": ">=24.22.3 <25" },
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
   "scripts": {
     "dev": "pnpm --filter @commerce-studio/studio dev",
     "dev:storefront": "pnpm --filter @commerce-studio/storefront dev",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "test": "node --experimental-strip-types --test packages/registry/src/*.test.ts packages/renderer/src/*.test.ts",
-    "build": "pnpm -r --filter './apps/*' build"
+    "build": "pnpm -r --filter './apps/*' build",
+    "db:migrate": "pnpm --filter @commerce-studio/data migrate",
+    "test:db": "node --test packages/data/src/persistence.test.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
