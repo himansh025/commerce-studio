@@ -118,7 +118,17 @@ function renderNode(node: Node, options: Options): string {
         typeof value === "number" && Number.isInteger(value)
           ? Math.min(max, Math.max(min, value))
           : fallback;
+      const ratio = typeof settings.ratio === "string" &&
+        ["1:1", "3:4", "4:5", "4:3", "16:9", "9:16"].includes(settings.ratio)
+        ? settings.ratio.replace(":", " / ")
+        : "auto";
+      // Smart uses a conservative contain fallback until asset analysis exists.
+      const fit = settings.fit === "contain" || settings.fit === "smart" ? "contain" : "cover";
       return [
+        `--image-ratio${i}:${settings.fit === "original" ? "auto" : ratio}`,
+        `--image-fit${i}:${fit}`,
+        `--image-x${i}:${integer(settings.focalX, 0, 100, 50)}%`,
+        `--image-y${i}:${integer(settings.focalY, 0, 100, 50)}%`,
         `--grid${i}:${integer(settings.columns, 1, 12, i + 1)}`,
         `--wrap${i}:${settings.wrap === true || (settings.wrap === undefined && node.type === "row") ? "wrap" : "nowrap"}`,
         `--space${i}:${integer(settings.space, 0, 128, 16)}px`,
@@ -237,10 +247,10 @@ const css = `
 .custom{padding:32px}.contained{max-width:1200px;margin:auto}.group{max-width:100%}.group>*{min-width:0;max-width:100%}h1,h2,h3,h4,h5,h6,p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.hero p{font-size:clamp(13px,2vw,16px);color:#fff}
 .cta{display:inline-flex;align-items:center;border-radius:4px;background:#eaf4c8;color:#213026;padding:12px 17px;font-weight:bold;font-size:13px;text-decoration:none}.secondary{background:white}.text{background:transparent;color:inherit;text-decoration:underline}
-.image{max-width:100%;height:auto}.empty-image{padding:24px;background:#ecebe5}.foot{padding:26px clamp(18px,5vw,65px);font-size:12px;color:#536158;border-top:1px solid #e7e7df}.foot strong{display:block;color:#27342d}
-[data-node]{--align:var(--a0);--height:var(--h0);--gap:var(--g0);--flow:var(--f0);--display:var(--d0);--grid-count:var(--grid0);--wrap-mode:var(--wrap0);--spacing:var(--space0);--icon-size:var(--icon0)}
-@media(min-width:640px){[data-node]{--align:var(--a1);--height:var(--h1);--gap:var(--g1);--flow:var(--f1);--display:var(--d1);--grid-count:var(--grid1);--wrap-mode:var(--wrap1);--spacing:var(--space1);--icon-size:var(--icon1)}}
-@media(min-width:1024px){[data-node]{--align:var(--a2);--height:var(--h2);--gap:var(--g2);--flow:var(--f2);--display:var(--d2);--grid-count:var(--grid2);--wrap-mode:var(--wrap2);--spacing:var(--space2);--icon-size:var(--icon2)}}
+.image{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:var(--media-ratio);object-fit:var(--media-fit);object-position:var(--media-x) var(--media-y)}.empty-image{padding:24px;background:#ecebe5}.foot{padding:26px clamp(18px,5vw,65px);font-size:12px;color:#536158;border-top:1px solid #e7e7df}.foot strong{display:block;color:#27342d}
+[data-node]{--align:var(--a0);--height:var(--h0);--gap:var(--g0);--flow:var(--f0);--display:var(--d0);--grid-count:var(--grid0);--wrap-mode:var(--wrap0);--spacing:var(--space0);--icon-size:var(--icon0);--media-ratio:var(--image-ratio0);--media-fit:var(--image-fit0);--media-x:var(--image-x0);--media-y:var(--image-y0)}
+@media(min-width:640px){[data-node]{--align:var(--a1);--height:var(--h1);--gap:var(--g1);--flow:var(--f1);--display:var(--d1);--grid-count:var(--grid1);--wrap-mode:var(--wrap1);--spacing:var(--space1);--icon-size:var(--icon1);--media-ratio:var(--image-ratio1);--media-fit:var(--image-fit1);--media-x:var(--image-x1);--media-y:var(--image-y1)}}
+@media(min-width:1024px){[data-node]{--align:var(--a2);--height:var(--h2);--gap:var(--g2);--flow:var(--f2);--display:var(--d2);--grid-count:var(--grid2);--wrap-mode:var(--wrap2);--spacing:var(--space2);--icon-size:var(--icon2);--media-ratio:var(--image-ratio2);--media-fit:var(--image-fit2);--media-x:var(--image-x2);--media-y:var(--image-y2)}}
 .promo{min-height:180px}.promo-contained{max-width:1200px;margin-inline:auto}.announcement{text-align:center;background:#eaf4c8;padding:12px 20px;color:#213026;overflow-wrap:anywhere}
 .spacer{min-height:var(--spacing);min-width:0}.divider{width:100%;height:var(--thickness);flex-shrink:0;background:currentColor;opacity:.45}.divider.vertical{width:var(--thickness);height:auto;min-height:32px;align-self:stretch}
 .glyph-icon{font-size:var(--icon-size);line-height:1}.badge{font-weight:650;padding:4px 9px;border-radius:999px;background:#eaf4c8;color:#213026;overflow-wrap:anywhere}.badge-neutral{background:#f2f0ed}.badge-success{background:#d8f4e6}.plain-link{text-decoration:underline;overflow-wrap:anywhere}

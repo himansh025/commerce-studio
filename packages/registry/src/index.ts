@@ -222,9 +222,11 @@ export const registry: Registry = new Map<string, Definition>([
         alt: z.string().max(250).nullable(),
         decorative: z.boolean(),
         fit: z.enum(["cover", "contain", "original", "smart"]),
-        ratio: z.enum(["auto", "1:1", "4:3", "16:9"]),
+        ratio: z.enum(["auto", "1:1", "3:4", "4:5", "4:3", "16:9", "9:16"]),
+        focalX: z.number().int().min(0).max(100),
+        focalY: z.number().int().min(0).max(100),
       },
-      responsive: ["fit", "ratio"],
+      responsive: ["fit", "ratio", "focalX", "focalY"],
     },
   ],
 ]);
