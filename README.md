@@ -80,3 +80,7 @@ The section picker reads public preset metadata from the registry and both picke
 ### Rich content and motion
 
 Rich text uses an allowlisted, 64 KiB JSON AST with paragraph, heading, list, link, strong and emphasis rendering. The inspector edits a limited Markdown-like notation; unsupported markup remains literal text. Marquee supports up to eight messages, a rate control, pause and reduced-motion fallback. Slideshow uses native scroll snapping and previous/next fragment links, with an optional wrap mode. It does not yet implement timed autoplay or the complete pointer/keyboard carousel specification. No executable merchant HTML or JavaScript is introduced. The searchable picker includes four more presets: Slideshow, Rich text, Scrolling marquee and Editorial content.
+
+### Navigation and tabbed content
+
+Header and Footer are singleton sections in their dedicated regions; edit brand, HTTPS navigation links, sticky header and footer copyright. Authored sections replace sample chrome. Tabs use independently labeled nested panel blocks with native radio navigation and visible keyboard focus; this is a radio-group interaction rather than the final ARIA tabs/arrow-key pattern. Menu provider references, logo assets, cart counts and advanced navigation drawers are still pending. Existing documents remain valid.

@@ -28,6 +28,7 @@ const content = [
   "social-icons",
   "rich-text",
   "marquee",
+  "tabs",
 ];
 const axis = z.enum(["start", "center", "end", "stretch"]);
 const nullableId = z.uuid().nullable();
@@ -271,6 +272,24 @@ export const registry: Registry = new Map<string, Definition>([
     settings: { loop: z.boolean() },
     slots: { slides: { accepts: ["group"], min: 1, max: 12 } },
   }],
+  ["header", {
+    kind: "section", version: 1, regions: ["header"], singleton: true,
+    settings: { brand: z.string().max(250), sticky: z.boolean(), links: z.array(z.strictObject({ label: z.string().max(250), url: z.url({protocol: /^https$/}) })).max(12) },
+    slots: { extras: { accepts: content, min: 0, max: 4 } },
+  }],
+  ["footer", {
+    kind: "section", version: 1, regions: ["footer"], singleton: true,
+    settings: { brand: z.string().max(250), copyright: z.string().max(250), links: z.array(z.strictObject({ label: z.string().max(250), url: z.url({protocol: /^https$/}) })).max(12) },
+    slots: { extras: { accepts: content, min: 0, max: 12 } },
+  }],
+  ["tabs", {
+    kind: "block", version: 1, settings: {},
+    slots: { panels: { accepts: ["tab-panel"], min: 2, max: 6 } },
+  }],
+  ["tab-panel", {
+    kind: "block", version: 1, settings: { title: z.string().max(250) },
+    slots: { body: { accepts: content.filter(type => type !== "tab-panel" && type !== "tabs"), min: 1, max: 12 } },
+  }],
   ["group", containerDefinition],
   ["row", containerDefinition],
   ["column", containerDefinition],
@@ -498,7 +517,12 @@ logos.responsive = { mobile: { columns: 2 }, tablet: { columns: 4 }, desktop: { 
 const slide = (heading: string, copy: string) => blueprint("group", { flow: "column", alignment: "center", gap: 16 }, {
   children: [titleBlock(heading), copyBlock(copy), actionBlock("Explore")],
 });
+const tabPanel = (title: string) => blueprint("tab-panel", {title}, {body: [copyBlock("Add your content here.")]});
 const presets = [
+  {id: "header", version: 1, root: blueprint("header", {brand: "Your store", sticky: false, links: []}, {extras: []})},
+  {id: "footer", version: 1, root: blueprint("footer", {brand: "Your store", copyright: "", links: []}, {extras: []})},
+  layoutPreset("tabs", [blueprint("tabs", {}, {panels: [tabPanel("Overview"), tabPanel("Details")]})]),
+  layoutPreset("collapsible-content", [blueprint("accordion", {label: "Read more", defaultOpen: true}, {body: [copyBlock("Add your content here.")]})]),
   { id: "slider", version: 1, root: blueprint("slider", { loop: false }, { slides: [
     slide("Discover something new", "Introduce your collection."),
     slide("Made for you", "Share what makes your brand different."),
@@ -634,8 +658,9 @@ export function instantiatePreset(
   const root = instantiate(structuredClone(preset.root));
   const document: Document = {
     schemaVersion: 1,
-    regions: { header: [], body: [root], footer: [] },
+    regions: { header: [], body: [], footer: [] },
   };
+  document.regions[registry.get(root.type)?.regions?.[0] ?? "body"].push(root);
   const result = validateDocument(document, registry);
   if (!result.ok)
     throw new Error("Invalid preset: " + JSON.stringify(result.issues));

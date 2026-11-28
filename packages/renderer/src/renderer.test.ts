@@ -130,3 +130,20 @@ test("rich content escapes raw HTML and slider navigation remains native", () =>
   assert.match(html, /Pause scrolling/);
   assert.doesNotMatch(html, /<script>/);
 });
+
+test("authored navigation replaces sample chrome and tabs render native radio controls", () => {
+ const doc = createSample();
+ const header = instantiatePreset("header",1);
+ header.settings.brand = "Original brand";
+ header.settings.links = [{label:"Shop",url:"https://example.com/shop"}];
+ doc.regions.header.push(header);
+ doc.regions.footer.push(instantiatePreset("footer",1));
+ doc.regions.body.push(instantiatePreset("tabs",1));
+ const html = renderStorefront(doc);
+ assert.match(html,/class="authored-header"/);
+ assert.match(html,/https:\/\/example.com\/shop/);
+ assert.doesNotMatch(html,/class="top"/);
+ assert.doesNotMatch(html,/class="foot"/);
+ assert.match(html,/class="tab-radio"/);
+ assert.match(html,/class="tab-content"/);
+});

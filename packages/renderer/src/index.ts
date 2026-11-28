@@ -255,6 +255,27 @@ function renderNode(node: Node, options: Options): string {
       }).join("");
       return `<section class="slider-section${options.editor ? " slider-edit" : ""}" aria-label="Slideshow" ${attributes}><div class="slide-track" tabindex="0" aria-label="Slides">${cards}</div></section>`;
     }
+    case "header":
+    case "footer": {
+      const links = Array.isArray(settings.links) ? settings.links : [];
+      const nav = links.map(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+        const url = safeLink(item.url);
+        if (!url?.startsWith("https:")) return "";
+        return options.editor ? `<span>${escape(item.label)}</span>` : `<a href="${escape(url)}">${escape(item.label)}</a>`;
+      }).join("");
+      const tag = node.type;
+      return `<${tag} class="authored-${tag}${tag === "header" && settings.sticky ? " sticky-nav" : ""}" ${attributes}><strong>${escape(settings.brand)}</strong><nav aria-label="${tag === "header" ? "Main" : "Footer"} navigation">${nav}</nav>${children}${tag === "footer" && settings.copyright ? `<small>${escape(settings.copyright)}</small>` : ""}</${tag}>`;
+    }
+    case "tabs": {
+      const panels = (node.slots.panels ?? []).filter(panel => panel.enabled);
+      return `<div class="tab-set${options.editor ? " tab-edit" : ""}" ${attributes}>${panels.map((panel, i) => {
+        const id = "tab-" + escape(panel.id);
+        return options.editor ? renderNode(panel, options) : `<input type="radio" class="tab-radio" name="tabs-${escape(node.id)}" id="${id}"${i === 0 ? " checked" : ""}><label class="tab-label" for="${id}">${escape(panel.settings.title)}</label><div class="tab-content">${renderNode(panel, options)}</div>`;
+      }).join("")}</div>`;
+    }
+    case "tab-panel":
+      return `<div class="tab-panel" ${attributes}>${options.editor ? `<strong>${escape(settings.title)}</strong>` : ""}${children}</div>`;
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -376,6 +397,8 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 @media(prefers-reduced-motion:reduce){.marquee-track{animation:none;width:100%}.marquee-items{flex-wrap:wrap;gap:16px;padding:0;flex-shrink:1}.marquee-items span{white-space:normal;overflow-wrap:anywhere}.marquee-items.duplicate{display:none}}
 .slider-section{padding:clamp(16px,4vw,48px);max-width:1200px;margin-inline:auto}.slide-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;scroll-behavior:smooth}.slide-card{min-width:0;flex:0 0 100%;scroll-snap-align:start;padding:clamp(24px,5vw,64px);background:#eeeee7;display:flex;flex-direction:column;justify-content:center;gap:16px;min-height:260px}.slide-card .group{max-width:100%}.slide-controls{display:flex;align-items:center;justify-content:center;gap:16px}.slide-controls a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #8b958e;border-radius:50%;text-decoration:none}.slider-edit .slide-track{display:grid;overflow:visible}.slider-edit .slide-card{min-height:160px}
 @media(prefers-reduced-motion:reduce){.slide-track{scroll-behavior:auto}}
+.authored-header,.authored-footer{padding:24px clamp(16px,4vw,48px);display:flex;flex-wrap:wrap;align-items:center;gap:24px;background:#eeeee7;color:#1c2924}.authored-header nav,.authored-footer nav{display:flex;flex-wrap:wrap;gap:16px}.authored-header nav a,.authored-footer nav a{color:inherit;padding:8px;overflow-wrap:anywhere}.authored-footer{flex-direction:column;align-items:flex-start}.sticky-nav{position:sticky;top:0;z-index:10}
+.tab-set{display:flex;flex-wrap:wrap;gap:8px;min-width:0;width:100%}.tab-radio{position:absolute;opacity:0;width:1px;height:1px}.tab-label{order:0;padding:12px;cursor:pointer;border-bottom:2px solid transparent}.tab-radio:focus-visible+.tab-label{outline:2px solid currentColor}.tab-radio:checked+.tab-label{border-color:currentColor;font-weight:700}.tab-content{display:none;order:1;width:100%;min-width:0;padding:16px 0}.tab-radio:checked+.tab-label+.tab-content{display:block}.tab-panel{display:grid;gap:12px;min-width:0}.tab-edit{display:grid}.tab-edit .tab-panel{padding:12px;border:1px solid #d3d5cd}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
@@ -394,5 +417,5 @@ export function renderStorefront(
     : "";
   const region = (name: keyof Document["regions"]) =>
     document.regions[name].map((node) => renderNode(node, options)).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body><header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>${region("header")}<main>${region("body")}</main>${region("footer")}<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body>${document.regions.header.some(node => node.type === "header" && node.enabled) ? "" : '<header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>'}${region("header")}<main>${region("body")}</main>${region("footer")}${document.regions.footer.some(node => node.type === "footer" && node.enabled) ? "" : '<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer>'}</body></html>`;
 }

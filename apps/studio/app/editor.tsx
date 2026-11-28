@@ -54,6 +54,10 @@ const names: Record<string, string> = {
   "rich-text": "Rich text",
   marquee: "Marquee",
   slider: "Slideshow",
+  header: "Header",
+  footer: "Footer",
+  tabs: "Tabs",
+  "tab-panel": "Tab panel",
 };
 function presetLabel(id: string, type: string) {
   if (id === "hero-centered" || id === "custom-layout-empty" || id === type) return names[type] ?? type;
@@ -110,6 +114,8 @@ function block(type: string): Node {
     "button-group": { gap: 8, alignment: "start" },
     "social-icons": { channels: [], size: 24 },
     "rich-text": { body: parseRichText("Add formatted text here.") },
+    tabs: {},
+    "tab-panel": {title: "New tab"},
     marquee: { messages: ["New arrivals"], rate: 30, pause: true },
     image: {
       asset: sampleAsset,
@@ -131,7 +137,7 @@ function block(type: string): Node {
     slots: Object.fromEntries(
       Object.keys(registry.get(type)?.slots ?? {}).map((name) => [
         name,
-        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : [],
+        type === "accordion" && name === "body" ? [block("paragraph")] : type === "button-group" && name === "actions" ? [block("button")] : type === "tabs" && name === "panels" ? [block("tab-panel"), block("tab-panel")] : type === "tab-panel" && name === "body" ? [block("paragraph")] : [],
       ]),
     ),
   };
@@ -426,7 +432,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   function addSection(preset: string) {
     const section = instantiatePreset(preset, 1);
     commit((draft) => {
-      draft.regions.body.push(section);
+      draft.regions[registry.get(section.type)?.regions?.[0] ?? "body"].push(section);
     }, section.id);
     setTab("Sections");
   }
@@ -673,8 +679,12 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </div>
             {tab === "Sections" ? (
               <>
+                <div className="tree-heading">Header</div>
+                <ul className="tree">{tree(document.regions.header)}</ul>
                 <div className="tree-heading">Page content</div>
                 <ul className="tree">{tree(document.regions.body)}</ul>
+                <div className="tree-heading">Footer</div>
+                <ul className="tree">{tree(document.regions.footer)}</ul>
                 <div className="library">
                   <div className="tree-heading">Add a section</div>
                   <input aria-label="Search sections" className="catalog-search" placeholder="Search sections and presets" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} />
@@ -780,6 +790,15 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     <MarqueeMessages key={node.id + JSON.stringify(node.settings.messages)} value={node.settings.messages} onApply={value => update("messages", value)} />
                     <label>Scroll speed<input type="range" min="10" max="60" value={Number(node.settings.rate ?? 30)} onChange={event => update("rate", Number(event.target.value))} /></label>
                     <label><input type="checkbox" checked={Boolean(node.settings.pause ?? true)} onChange={event => update("pause", event.target.checked)} />{" "}Pause when hovered</label>
+                  </>
+                )}
+                {node.type === "tab-panel" && textField("title", "Tab title")}
+                {(node.type === "header" || node.type === "footer") && (
+                  <>
+                    {textField("brand", "Store name")}
+                    {node.type === "header" && <label><input type="checkbox" checked={Boolean(node.settings.sticky)} onChange={event => update("sticky", event.target.checked)} />{" "}Sticky header</label>}
+                    {node.type === "footer" && textField("copyright", "Copyright")}
+                    <RecordFields key={node.id + JSON.stringify(node.settings.links)} label="Navigation links" fields={["label", "url"]} value={node.settings.links} limit={12} onApply={value => update("links", value)} />
                   </>
                 )}
                 {node.type === "slider" && (

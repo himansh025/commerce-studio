@@ -199,8 +199,10 @@ test("every public section preset is valid and uses independent IDs", () => {
     const a = instantiatePreset(preset.id, preset.version);
     const b = instantiatePreset(preset.id, preset.version);
     assert.notEqual(a.id, b.id);
-    assert.ok(validateDocument(fixture(a), registry).ok, preset.id);
-    assert.ok(validateDocument(fixture(b), registry).ok, preset.id);
+    const region = registry.get(a.type)?.regions?.[0] ?? "body";
+    const doc = (node: Node): Document => ({schemaVersion: 1, regions: {header: region === "header" ? [node] : [], body: region === "body" ? [node] : [], footer: region === "footer" ? [node] : []}});
+    assert.ok(validateDocument(doc(a), registry).ok, preset.id);
+    assert.ok(validateDocument(doc(b), registry).ok, preset.id);
   }
 });
 test("catalog validates structured rows and rejects unsafe social links", () => {
