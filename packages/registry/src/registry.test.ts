@@ -199,8 +199,10 @@ test("every public section preset is valid and uses independent IDs", () => {
     const a = instantiatePreset(preset.id, preset.version);
     const b = instantiatePreset(preset.id, preset.version);
     assert.notEqual(a.id, b.id);
-    assert.ok(validateDocument(fixture(a), registry).ok, preset.id);
-    assert.ok(validateDocument(fixture(b), registry).ok, preset.id);
+    const docA = { ...fixture(), regions: { header: [], body: [], footer: [], [preset.region]: [a] } };
+    const docB = { ...fixture(), regions: { header: [], body: [], footer: [], [preset.region]: [b] } };
+    assert.ok(validateDocument(docA, registry).ok, preset.id);
+    assert.ok(validateDocument(docB, registry).ok, preset.id);
   }
 });
 test("catalog validates structured rows and rejects unsafe social links", () => {
@@ -219,4 +221,15 @@ test("rich text parses safe structured content and rejects executable links and 
   assert.throws(() => parseRichText("[Unsafe](javascript:alert)"));
   assert.equal(richBody.safeParse([{kind:"script", text:"bad"}]).success, false);
   assert.ok(validateDocument(fixture(instantiatePreset("rich-text", 1)), registry).ok);
+});
+
+test("header and footer presets target their required regions and enforce singleton rules", () => {
+  const header = instantiatePreset("header", 1);
+  const footer = instantiatePreset("footer", 1);
+  const doc = fixture();
+  doc.regions.header.push(header);
+  doc.regions.footer.push(footer);
+  assert.ok(validateDocument(doc, registry).ok);
+  doc.regions.header.push(instantiatePreset("navigation", 1));
+  assert.ok(errors(doc).some(issue => issue.code === "singleton"));
 });
