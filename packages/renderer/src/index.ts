@@ -70,7 +70,7 @@ function safeLink(value: unknown): string | undefined {
   }
 }
 
-type Options = { selected?: string; editor?: boolean; title?: string };
+type Options = { selected?: string; editor?: boolean; title?: string; now?: number };
 const viewportScopes = ["mobile", "tablet", "desktop"] as const;
 
 function menuLinks(value: unknown, editor?: boolean): string {
@@ -286,6 +286,24 @@ function renderNode(node: Node, options: Options): string {
     }
     case "tab-panel":
       return `<div class="tab-panel" ${attributes}>${options.editor ? `<strong>${escape(settings.title)}</strong>` : ""}${children}</div>`;
+    case "countdown": {
+      const end = typeof settings.endsAt === "string" ? Date.parse(settings.endsAt) : NaN;
+      if (!Number.isFinite(end)) return options.editor ? `<div class="empty-layout" ${attributes}>Set an end date in Settings</div>` : "";
+      const remaining = Math.max(0, Math.ceil((end - (options.now ?? Date.now())) / 1000));
+      const duration = [Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24, Math.floor(remaining / 60) % 60, remaining % 60];
+      const time = duration.map((value,i) => `<span><strong>${String(value).padStart(2,"0")}</strong><small>${["Days","Hours","Minutes","Seconds"][i]}</small></span>`).join("");
+      return `<div class="countdown" ${attributes} data-countdown="${end}" data-finished="${escape(settings.finishedText ?? "Offer ended")}"><div class="countdown-values">${remaining ? time : escape(settings.finishedText ?? "Offer ended")}</div><small>Ends <time datetime="${new Date(end).toISOString()}">${escape(new Date(end).toISOString().slice(0,16).replace("T"," ") + " UTC")}</time></small></div>`;
+    }
+    case "popup": {
+      const id = "dialog-" + escape(node.id);
+      return options.editor
+        ? `<div class="popup-edit" ${attributes}><strong>${escape(settings.label)}</strong>${children}</div>`
+        : `<div ${attributes}><button class="cta primary" type="button" data-open-dialog="${id}">${escape(settings.label)}</button><dialog id="${id}" aria-labelledby="${id}-label"><form method="dialog"><button type="submit" aria-label="Close dialog">×</button></form><h2 id="${id}-label">${escape(settings.label)}</h2>${children}</dialog></div>`;
+    }
+    case "tooltip": {
+      const id = "tip-" + escape(node.id);
+      return `<span class="help-tip" ${attributes}><button type="button" aria-describedby="${id}">${escape(settings.label)}</button><span class="tip-text" id="${id}" role="tooltip">${escape(settings.text)}</span></span>`;
+    }
     case "gallery":
       return `<section class="gallery-section" aria-label="Image gallery" ${attributes}>${children}</section>`;
     case "faq":
@@ -411,6 +429,7 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 .header-main{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.store-logo{max-width:120px;max-height:64px;object-fit:contain}.store-header .brand,.store-footer .brand{overflow-wrap:anywhere}.desktop-nav,.mobile-nav nav,.store-footer nav{display:flex;gap:16px;flex-wrap:wrap;align-items:center}.desktop-nav a,.mobile-nav a,.store-footer a{color:inherit;overflow-wrap:anywhere}.mobile-nav{display:none;max-width:100%}.mobile-nav summary{cursor:pointer;padding:12px}.mobile-nav nav{padding:12px 0}.header-extras,.footer-extras{display:flex;flex-direction:column;gap:12px;min-width:0}.store-footer{display:grid;gap:16px;border-top:1px solid #d3d5cd}.store-footer small{color:inherit}
 @media(max-width:1023px){.desktop-nav{display:none}.mobile-nav{display:block}}
 .tab-set{display:flex;flex-wrap:wrap;gap:8px;min-width:0;width:100%}.tab-radio{position:absolute;opacity:0;width:1px;height:1px}.tab-label{order:0;padding:12px;cursor:pointer;border-bottom:2px solid transparent}.tab-radio:focus-visible+.tab-label{outline:2px solid currentColor}.tab-radio:checked+.tab-label{border-color:currentColor;font-weight:700}.tab-content{display:none;order:1;width:100%;min-width:0;padding:16px 0}.tab-radio:checked+.tab-label+.tab-content{display:block}.tab-panel{display:grid;gap:12px;min-width:0}.tab-edit{display:grid}.tab-edit .tab-panel{padding:12px;border:1px solid #d3d5cd}
+.countdown{display:grid;gap:12px;text-align:center}.countdown-values{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}.countdown-values span{display:grid;min-width:64px;gap:4px}.countdown-values strong{font-size:clamp(22px,4vw,40px);font-variant-numeric:tabular-nums}.countdown-values small{font-size:12px}.popup-edit{padding:16px;border:1px solid #d3d5cd;display:grid;gap:12px}dialog{width:min(90vw,600px);max-height:85vh;overflow:auto;padding:24px;border:0;border-radius:12px}dialog::backdrop{background:#0008}dialog form{display:flex;justify-content:flex-end}dialog button,.help-tip button{min-height:44px;min-width:44px;cursor:pointer}dialog h2{margin-bottom:16px}.help-tip{position:relative;display:inline-flex;max-width:100%;flex-wrap:wrap}.tip-text{display:none;max-width:240px;background:#213026;color:white;padding:8px 12px;border-radius:5px;overflow-wrap:anywhere}.help-tip:hover .tip-text,.help-tip:focus-within .tip-text{display:block}.help-tip[data-dismissed] .tip-text{display:none}
 [data-selected]{outline:2px solid #a798ff;outline-offset:-2px}
 [draggable="true"][data-node]{cursor:grab}
 [data-drop-marker="inside"]{outline:3px solid #7357e8;outline-offset:-3px}
@@ -419,6 +438,29 @@ h1,h2{font:500 clamp(34px,6vw,76px)/.99 Georgia,serif;letter-spacing:-.048em}.he
 [data-drop-marker="before-x"]{box-shadow:inset 3px 0 #7357e8}
 [data-drop-marker="after-x"]{box-shadow:inset -3px 0 #7357e8}
 `;
+
+const interactiveRuntime = `<script>
+(function(){
+  const tick = () => document.querySelectorAll("[data-countdown]").forEach(el => {
+    const remaining = Math.max(0, Math.ceil((Number(el.dataset.countdown) - Date.now()) / 1000));
+    const target = el.querySelector(".countdown-values");
+    if (!target) return;
+    if (!remaining) { target.textContent = el.dataset.finished || "Offer ended"; return; }
+    const values = [Math.floor(remaining/86400),Math.floor(remaining/3600)%24,Math.floor(remaining/60)%60,remaining%60];
+    target.querySelectorAll("strong").forEach((part,i) => {part.textContent=String(values[i]).padStart(2,"0");});
+  });
+  if(document.querySelector("[data-countdown]")) {tick();setInterval(tick,1000);}
+  document.addEventListener("click", event => {
+    const opener=event.target.closest("[data-open-dialog]");
+    if(opener){const dialog=document.getElementById(opener.dataset.openDialog);if(dialog instanceof HTMLDialogElement&&!dialog.open)dialog.showModal();}
+  });
+  document.querySelectorAll(".help-tip").forEach(tip=>{
+    tip.addEventListener("keydown",event=>{if(event.key==="Escape")tip.setAttribute("data-dismissed","");});
+    tip.addEventListener("focusout",()=>tip.removeAttribute("data-dismissed"));
+    tip.addEventListener("mouseleave",()=>tip.removeAttribute("data-dismissed"));
+  });
+})();
+</script>`;
 
 export function renderStorefront(
   document: Document,
@@ -431,5 +473,5 @@ export function renderStorefront(
     document.regions[name].map((node) => renderNode(node, options)).join("");
   const customHeader = document.regions.header.some(node => node.enabled && node.type === "header");
   const customFooter = document.regions.footer.some(node => node.enabled && node.type === "footer");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body>${customHeader ? "" : '<header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>'}${region("header")}<main>${region("body")}</main>${region("footer")}${customFooter ? "" : '<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer>'}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">${policy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(options.title ?? "Fieldwork Supply")}</title><style>${css}</style></head><body>${customHeader ? "" : '<header class="top"><span class="brand">Fieldwork Supply</span><span>Outdoor goods</span></header>'}${region("header")}<main>${region("body")}</main>${region("footer")}${customFooter ? "" : '<footer class="foot"><strong>Fieldwork Supply</strong>Equipment for being out there.</footer>'}${!options.editor && /data-countdown=|data-open-dialog=|class="help-tip"/.test(region("header")+region("body")+region("footer")) ? interactiveRuntime : ""}</body></html>`;
 }

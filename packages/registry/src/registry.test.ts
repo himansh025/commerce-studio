@@ -241,3 +241,10 @@ test("tabs require two to six labeled nested panels", () => {
  tabs.slots.panels!.pop();
  assert.ok(errors(doc).some(issue => issue.code === "cardinality"));
 });
+
+test("interactive presets validate and reject invalid countdown dates", () => {
+ for(const id of ["countdown","popup-content","tooltip-content"]) assert.ok(validateDocument(fixture(instantiatePreset(id,1)),registry).ok);
+ const doc=fixture(instantiatePreset("countdown",1));
+ doc.regions.body[0]!.slots.body![1]!.settings.endsAt="not-a-date";
+ assert.equal(validateDocument(doc,registry).ok,false);
+});

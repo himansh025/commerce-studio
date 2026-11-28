@@ -157,3 +157,19 @@ test("tabs render native radio controls and editable nested panels", () => {
  assert.match(html,/class="tab-content"/);
  assert.match(renderStorefront(doc,{editor:true}),/class="tab-panel"/);
 });
+
+test("interactive components render deterministic time and safe modal content", () => {
+ const doc=createSample();
+ const countdown=instantiatePreset("countdown",1);
+ countdown.slots.body![1]!.settings.endsAt="2030-01-02T00:00:00.000Z";
+ const popup=instantiatePreset("popup-content",1);
+ popup.slots.body![0]!.settings.label="<script>unsafe</script>";
+ doc.regions.body.push(countdown,popup,instantiatePreset("tooltip-content",1));
+ const html=renderStorefront(doc,{now:Date.parse("2030-01-01T00:00:00.000Z")});
+ assert.match(html,/<strong>01<\/strong><small>Days/);
+ assert.match(html,/<dialog id=/);
+ assert.match(html,/&lt;script&gt;unsafe&lt;\/script&gt;/);
+ assert.match(html,/role="tooltip"/);
+ assert.match(renderStorefront(doc,{now:Date.parse("2030-01-03T00:00:00.000Z")}),/Offer ended/);
+ assert.doesNotMatch(renderStorefront(doc,{editor:true}),/<script>/);
+});
