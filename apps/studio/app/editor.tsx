@@ -765,17 +765,34 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                         </select>
                       </label>
                     )}
-                    {responsiveSettings.fit !== "original" && (["focalX", "focalY"] as const).map((key) => (
-                      <label key={key}>
-                        {device} {key === "focalX" ? "Horizontal" : "Vertical"} focal point{" "}
-                        <span className="setting-value">{Number(responsiveSettings[key] ?? 50)}%</span>
-                        <input type="range" min="0" max="100"
-                          value={Number(responsiveSettings[key] ?? 50)}
-                          onChange={(event) => update(key, Number(event.target.value), scope)}
+                    {responsiveSettings.fit !== "original" && (
+                    <>
+                      <label>
+                        {device} Horizontal focal point{" "}
+                        <span className="setting-value">{Number(responsiveSettings.focalX ?? 50)}%</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={Number(responsiveSettings.focalX ?? 50)}
+                          onChange={(event) => update("focalX", Number(event.target.value), scope)}
                           onBlur={() => { lastField.current = ""; }}
                         />
                       </label>
-                    ))}
+                      <label>
+                        {device} Vertical focal point{" "}
+                        <span className="setting-value">{Number(responsiveSettings.focalY ?? 50)}%</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={Number(responsiveSettings.focalY ?? 50)}
+                          onChange={(event) => update("focalY", Number(event.target.value), scope)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                      </label>
+                    </>
+                    )}
                     <label>
                       <input type="checkbox" checked={Boolean(node.settings.decorative)}
                         onChange={(event) => update("decorative", event.target.checked)} />{" "}
