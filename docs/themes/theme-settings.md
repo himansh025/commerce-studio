@@ -1,3 +1,3 @@
 # Theme settings
 
-Global color schemes, typography, spacing scale, content width, buttons, radius, card defaults and motion preferences. Section selects scheme; block overrides only supported fields. Inspector supports reset/inherit and previews affected pages. Validate contrast, font fallback and bounded dimensions. Persist tokens independently of template nodes.
+Theme settings edit workspace theme drafts with preview, reset, dirty indicators and staged publish. Groups are Typography (body/display family and scales), Colors (named schemes), Layout (content width/gutters/spacing), Controls (primary/secondary buttons), Shape (radius and borders) and Identity (logo/favicon). All values use schema-bounded codecs and token reference checks. Show affected templates in theme preview. Deleting in-use tokens requires a replacement mapping. Components may override via eligible style fields and reset to inherit. Global metadata lives in page/site route configuration.

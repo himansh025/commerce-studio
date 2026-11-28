@@ -1,3 +1,5 @@
-# Security
+# Security requirements
 
-Threat model: tenant breakout, XSS, malicious upload, SSRF, forged iframe messages, privilege escalation and publish races. Enforce authz, schema validation, CSP, output escaping, sanitization, upload limits, URL allowlists and origin checks. Never expose secrets client-side. Audit publish/install/role changes. Test adversarial inputs and cross-tenant access before release.
+Trust boundaries include authenticated editor, isolated preview, public renderer, upload quarantine, workers, providers and extensions. Deny by default on scoped resource access, require CSRF/origin validation for session writes and use HttpOnly Secure cookies. Escape text, sanitize rich AST and validate links. Strict CSP and frame-ancestors by surface; no merchant scripts. Use TLS and secret-manager credentials with rotation. Validate outgoing provider/extension URLs against allowlists and prohibit arbitrary remote media fetching.
+
+Configurable rate limits start at 120 editor requests/min/user/site, 10 publish/min/site, 20 upload intents/min/user and public edge limits per route. Hash idempotency requests and redact credentials, user content and signed links from logs. Record membership, app, publish and domain changes in audit. CI dependency and secret scanning, release authorization tests, malicious rich text/upload fixtures and incident/restore drills are gates.

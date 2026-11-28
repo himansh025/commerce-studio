@@ -1,3 +1,5 @@
 # Product components
 
-Product card template receives product context; repeated cards share one editable template. Image/title/price/rating/actions resolve typed fields. Variant selection drives price, availability and media. Cart actions call adapter and surface pending/error/success states; server revalidates prices and stock. Do not make independent product cards persist per catalog row. Test unavailable variant and missing image.
+Featured Product binds a route product or explicit reference. Scoped variant selection initializes first available variant, or first existing when sold out. Product media, price, availability and buy action update from the same selected variant. Price uses minor units and currency, compare-at shows only when greater. Missing rating is omitted; media offers alt and native video support. A card is a repeated projection with unique render-instance key derived from node and resource ID, without duplicating editable nodes.
+
+Add to Cart uses server-validated variant and quantity plus idempotency, announces result and rejects stale availability with revalidation guidance. Preview never mutates a real cart. Test add retry, sold-out state, currency, unavailable combinations and keyboard selection.

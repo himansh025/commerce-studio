@@ -1,3 +1,3 @@
 # Collection components
 
-Collection selector stores resource ID; list renderer fetches paginated collection/product data with allowed sorting and filtering. Reusable card templates bind image/title/link/description. Handle empty and deleted collections, pagination, localization and responsive columns. Preview fixtures must not leak other tenants.
+Collection grid resolves ordered selected collections and renders each card with isolated collection context. Product grid/carousel resolves source collection and paginated product summaries with deterministic order. Publish validates known references subject to provider availability; missing product/listing is omitted with safe empty state. Layer tree edits one card definition and highlights all instances while inspector has one selected fixture. Pagination is bounded and links only to authorized routes. Test empty, partial, duplicate and unavailable records plus keyboard carousel navigation.
