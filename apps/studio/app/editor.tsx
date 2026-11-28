@@ -737,7 +737,52 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
                     )}
                   </>
                 )}
-                {node.type === "image" && textField("alt", "Alternative text")}
+                {node.type === "image" && (
+                  <>
+                    {textField("alt", "Alternative text")}
+                    <label>
+                      {device} image fit
+                      <select
+                        value={String(responsiveSettings.fit ?? "cover")}
+                        onChange={(event) => update("fit", event.target.value, scope)}
+                      >
+                        <option value="cover">Cover (crop)</option>
+                        <option value="contain">Contain (full image)</option>
+                        <option value="original">Original proportions</option>
+                        <option value="smart">Smart (contain fallback)</option>
+                      </select>
+                    </label>
+                    {responsiveSettings.fit !== "original" && (
+                      <label>
+                        {device} aspect ratio
+                        <select
+                          value={String(responsiveSettings.ratio ?? "auto")}
+                          onChange={(event) => update("ratio", event.target.value, scope)}
+                        >
+                          {["auto", "1:1", "3:4", "4:5", "4:3", "16:9", "9:16"].map((ratio) => (
+                            <option key={ratio} value={ratio}>{ratio === "auto" ? "Natural" : ratio}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {responsiveSettings.fit !== "original" && (["focalX", "focalY"] as const).map((key) => (
+                      <label key={key}>
+                        {device} {key === "focalX" ? "Horizontal" : "Vertical"} focal point{" "}
+                        <span className="setting-value">{Number(responsiveSettings[key] ?? 50)}%</span>
+                        <input type="range" min="0" max="100"
+                          value={Number(responsiveSettings[key] ?? 50)}
+                          onChange={(event) => update(key, Number(event.target.value), scope)}
+                          onBlur={() => { lastField.current = ""; }}
+                        />
+                      </label>
+                    ))}
+                    <label>
+                      <input type="checkbox" checked={Boolean(node.settings.decorative)}
+                        onChange={(event) => update("decorative", event.target.checked)} />{" "}
+                      Decorative image
+                    </label>
+                  </>
+                )}
                 {(node.type === "hero" ||
                   node.type === "promotional-banner") && (
                   <>
