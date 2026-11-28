@@ -45,4 +45,14 @@ Run `pnpm dev:storefront` in a second terminal with the same database URL. At `h
 
 Run `pnpm test:db` against a disposable migrated PostgreSQL database. The integration test creates unique workspaces and leaves their records for inspection.
 
-This runnable MVP uses password sign-in, one owner per workspace, server-side sessions and workspace-scoped database access. Registration defaults to disabled. Public deployment needs an HTTPS origin, managed database credentials, a reverse proxy with request throttling, account recovery and user lifecycle policy, and a production security and accessibility review. The published URL uses a workspace slug. Custom domains, managed identity, shared theme-template editing, commerce integrations and marketplace support remain roadmap items.
+This runnable MVP uses password sign-in, one owner and optional role-scoped teammates per workspace, server-side sessions and workspace-scoped database access. Registration defaults to disabled. Public deployment needs an HTTPS origin, managed database credentials, a reverse proxy with request throttling, an operator recovery and user lifecycle policy, and a production security and accessibility review. The published URL uses a workspace slug. Custom domains, managed identity, shared theme-template editing, commerce integrations and marketplace support remain roadmap items.
+
+### Invite teammates and recover an account
+
+Open **Team** as the workspace owner to issue a 48-hour invitation for a new email address. Share the code privately, then have the recipient choose **Use invitation** on the sign-in page. Publishers can edit and publish, editors can save drafts, and viewers can preview saved pages. Only owners can change roles, revoke invitations, or remove members. An account belongs to one workspace.
+
+In **Account**, re-enter your password to generate a one-time recovery code. Store it privately. Use **Use recovery code** on the sign-in page to set a new password. A successful reset revokes existing sessions, and generating a replacement code invalidates the previous one. This flow requires a code saved in advance. Email delivery and operator-assisted recovery require separate setup.
+
+### Share a layout across pages
+
+In **Edit page details**, name a shared template from the current saved draft. Select that template when creating another page. Saving layout edits from a linked page updates all linked page drafts atomically, while each page keeps its own title and slug. Publishing switches all reviewed drafts together. Detach a page to keep its current layout as an independent draft.

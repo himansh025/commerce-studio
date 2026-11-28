@@ -537,3 +537,24 @@ textarea:focus-visible {
 .page-details .page-form {
   margin-top: 8px;
 }
+
+.team-panel h2 {
+  font-size: 14px;
+  margin: 14px 0 4px;
+}
+.team-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.team-panel li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.team-panel > label input,
+[aria-label="Account recovery"] > label input {
+  width: min(100%, 410px);
+}

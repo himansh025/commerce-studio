@@ -85,6 +85,8 @@ function initialDocument() {
 
 type ManagedDraft = {
   title: string;
+  readOnly?: boolean;
+  shared?: boolean;
   document: Document;
   save: (document: Document) => Promise<void>;
   dirty: (value: boolean) => void;
@@ -99,7 +101,7 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
   const document = history.current;
   const [selected, select] = useState(document.regions.body[0]?.id ?? "");
   const [device, setDevice] = useState<Device>("Desktop");
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(managed?.readOnly ?? false);
   const [tab, setTab] = useState<"Sections" | "Blocks">("Sections");
   const [message, setMessage] = useState(
     managed ? "Saved draft" : "Sample draft",
@@ -350,7 +352,13 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
         await managed.save(document);
         const unchanged = latest.current === document;
         managed.dirty(!unchanged);
-        setMessage(unchanged ? "Draft saved" : "Unsaved changes");
+        setMessage(
+          unchanged
+            ? managed.shared
+              ? "Shared template draft saved"
+              : "Draft saved"
+            : "Unsaved changes",
+        );
       } else {
         localStorage.setItem(storageKey, JSON.stringify(document));
         setMessage("Saved on this device");
@@ -415,36 +423,38 @@ export default function Editor({ managed }: { managed?: ManagedDraft }) {
             </button>
           ))}
         </div>
-        <div className="actions">
-          <button
-            className="icon-button"
-            title="Undo"
-            aria-label="Undo"
-            disabled={!history.past.length}
-            onClick={undo}
-          >
-            ↶
-          </button>
-          <button
-            className="icon-button"
-            title="Redo"
-            aria-label="Redo"
-            disabled={!history.future.length}
-            onClick={redo}
-          >
-            ↷
-          </button>
-          <button
-            className="secondary-button"
-            aria-pressed={preview}
-            onClick={() => setPreview(!preview)}
-          >
-            {preview ? "Back to editor" : "Preview"}
-          </button>
-          <button className="primary-button" disabled={saving} onClick={save}>
-            {saving ? "Saving…" : "Save draft"}
-          </button>
-        </div>
+        {!managed?.readOnly && (
+          <div className="actions">
+            <button
+              className="icon-button"
+              title="Undo"
+              aria-label="Undo"
+              disabled={!history.past.length}
+              onClick={undo}
+            >
+              ↶
+            </button>
+            <button
+              className="icon-button"
+              title="Redo"
+              aria-label="Redo"
+              disabled={!history.future.length}
+              onClick={redo}
+            >
+              ↷
+            </button>
+            <button
+              className="secondary-button"
+              aria-pressed={preview}
+              onClick={() => setPreview(!preview)}
+            >
+              {preview ? "Back to editor" : "Preview"}
+            </button>
+            <button className="primary-button" disabled={saving} onClick={save}>
+              {saving ? "Saving…" : "Save draft"}
+            </button>
+          </div>
+        )}
       </header>
       <div className={`workspace ${preview ? "preview-mode" : ""}`}>
         {!preview && (
